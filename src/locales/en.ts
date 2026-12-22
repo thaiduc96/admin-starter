@@ -62,6 +62,7 @@ export const en: typeof vi = {
     sessionEnded: 'Your session has ended',
     sessionEndedHint: 'Sign in again to continue. Everything you were typing is still here.',
     otherAccount: 'Sign in with another account',
+    refusedLate: 'Your last action was not carried out, because your session had ended. Please try again.',
     logout: 'Sign out',
     showPassword: 'Show password',
     hidePassword: 'Hide password',

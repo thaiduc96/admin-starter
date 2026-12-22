@@ -182,9 +182,28 @@ describe('a session that ends while the app is open', () => {
     await signInAgain(user)
     await arrive()
     expect(screen.queryByRole('dialog', SESSION_ENDED)).not.toBeInTheDocument()
+    expect(screen.getByText(/Thao tác vừa rồi chưa được thực hiện/)).toBeInTheDocument()
     await save()
     await waitFor(() => expect(db.products[0]?.sku).toBe('DO-1'))
     expect(form.getByLabelText(/Tên sản phẩm/)).toHaveValue('Đèn gõ dở')
+  })
+
+  it('is noticed on a page that asks again before a slow server has answered', async () => {
+    openApp('/products')
+    await screen.findByText('LI-1000')
+    server.use(
+      http.get('*/api/v1/auth/me', async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        return refusal()
+      }),
+    )
+    db.sessionUserId = null
+    const polling = setInterval(() => void queryClient.refetchQueries({ queryKey: ['products'] }), 100)
+    try {
+      expect(await signInDialog()).toBeTruthy()
+    } finally {
+      clearInterval(polling)
+    }
   })
 
   it('is over when the server refuses, also if it cannot say who is signed in', async () => {

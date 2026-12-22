@@ -58,14 +58,17 @@ export function setAccount(client: QueryClient, me: Me) {
 
 /**
  * For any request the server refused as a guest's. It may have been sent before the last sign-in, so the
- * server says who is signed in now. While it cannot, the refusal counts.
+ * server says who is signed in now. While it cannot, the refusal counts. Tells whether the session is over.
  */
-export async function endSession(client: QueryClient) {
+export async function endSession(client: QueryClient): Promise<boolean> {
   try {
-    await client.refetchQueries({ queryKey: ME_KEY }, { throwOnError: true })
+    // Joins a question under way: a page that polls would otherwise start it over before a slow answer.
+    await client.refetchQueries({ queryKey: ME_KEY }, { throwOnError: true, cancelRefetch: false })
   } catch {
     client.setQueryData<SignedIn | null>(ME_KEY, (me) => me && ended(me))
   }
+  const me = accountIn(client)
+  return !me || me.hasEnded === true
 }
 
 /** Lets go of the account: the layout then leaves for the login page. */
