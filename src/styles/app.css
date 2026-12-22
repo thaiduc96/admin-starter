@@ -148,3 +148,23 @@
     cursor: pointer;
   }
 }
+
+/* A printed page is the content alone, dark on white, whatever the screen shows. */
+@media print {
+  [data-slot='sidebar'],
+  [data-slot='sidebar-gap'],
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+  :root,
+  .dark {
+    color-scheme: light;
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --card: #ffffff;
+    --card-foreground: #0f172a;
+    --muted: #f1f4f9;
+    --muted-foreground: #475569;
+    --border: #cbd5e1;
+  }
+}

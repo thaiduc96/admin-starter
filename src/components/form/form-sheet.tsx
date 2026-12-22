@@ -1,7 +1,6 @@
 import { Loader2Icon } from 'lucide-react'
 import { useId, type FormEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useConfirm } from '@/components/confirm'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -11,6 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { useDiscardQuestion } from './unsaved-changes'
 
 interface FormSheetProps {
   title: string
@@ -38,16 +38,11 @@ export function FormSheet({
   children,
 }: FormSheetProps) {
   const { t } = useTranslation()
-  const confirm = useConfirm()
+  const mayDiscard = useDiscardQuestion()
   const formId = useId()
 
   const requestClose = async () => {
-    const question = {
-      title: t('common.unsavedTitle'),
-      body: t('common.unsavedBody'),
-      confirmLabel: t('common.discard'),
-    }
-    if (!isDirty || (await confirm(question))) onClose()
+    if (!isDirty || (await mayDiscard())) onClose()
   }
 
   return (

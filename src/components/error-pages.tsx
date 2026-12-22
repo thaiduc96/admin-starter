@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ApiError } from '@/api/client'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
+import { usePageTitle } from '@/lib/page-title'
 
 function HomeButton() {
   const { t } = useTranslation()
@@ -16,6 +17,7 @@ function HomeButton() {
 
 export function NotFoundPage() {
   const { t } = useTranslation()
+  usePageTitle(t('errors.notFoundTitle'))
   return (
     <EmptyState icon={FileQuestionIcon} title={t('errors.notFoundTitle')} hint={t('errors.notFoundBody')}>
       <HomeButton />
@@ -25,6 +27,7 @@ export function NotFoundPage() {
 
 export function ForbiddenPage() {
   const { t } = useTranslation()
+  usePageTitle(t('errors.forbiddenTitle'))
   return (
     <EmptyState icon={LockIcon} title={t('errors.forbiddenTitle')} hint={t('errors.forbiddenBody')}>
       <HomeButton />
@@ -34,6 +37,7 @@ export function ForbiddenPage() {
 
 export function CrashPage({ error }: { error: unknown }) {
   const { t } = useTranslation()
+  usePageTitle(t('errors.crashTitle'))
   return (
     <EmptyState
       icon={TriangleAlertIcon}

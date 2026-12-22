@@ -17,6 +17,7 @@ export type MockUser = Omit<User, 'roles'> & {
   password: string | null
   role_ids: string[]
   accent_color?: string | null
+  avatar_url?: string | null
 }
 export type MockRole = Omit<Role, 'users_count'>
 
@@ -39,6 +40,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'products.delete',
   'products.import',
   'products.export',
+  'reports.view',
   'transfers.view',
   'users.view',
   'users.manage',
@@ -49,7 +51,8 @@ export const ALL_PERMISSIONS: Permission[] = [
 export const PRODUCT_STATUSES: ProductStatus[] = ['draft', 'active', 'discontinued']
 export const PRODUCT_CATEGORIES: ProductCategory[] = ['lighting', 'switch', 'cable', 'fan', 'appliance']
 
-const STORAGE_KEY = 'mock-api-v1'
+const STORAGE_KEY = 'mock-api-v2'
+const OLDER_NOTIFICATIONS = 26
 const PRODUCT_COUNT = 128
 const MODELS: Record<ProductCategory, string[]> = {
   lighting: ['Đèn LED bulb', 'Đèn âm trần', 'Đèn tuýp LED', 'Đèn đường'],
@@ -151,7 +154,7 @@ function seed(): Database {
         name: 'Biên tập',
         description: 'Quản lý sản phẩm, nhập và xuất dữ liệu',
         is_system: false,
-        permissions: ALL_PERMISSIONS.filter((name) => /^(products|transfers)/.test(name)),
+        permissions: ALL_PERMISSIONS.filter((name) => /^(products|transfers|reports)/.test(name)),
       },
       { id: '3', name: 'Chỉ xem', description: null, is_system: false, permissions: ['products.view'] },
     ],
@@ -251,6 +254,18 @@ function seed(): Database {
         read_at: hoursAgo(60),
         created_at: hoursAgo(80),
       },
+      ...Array.from({ length: OLDER_NOTIFICATIONS }, (_, index): Notification => {
+        const created_at = hoursAgo(100 + index * 21)
+        const product = pick(products, index * 3)
+        return {
+          id: String(index + 4),
+          title: index % 2 === 0 ? `Sắp hết hàng: ${product.name}` : `Xuất xong san-pham-${index + 1}.csv`,
+          body: index % 2 === 0 ? `Mã ${product.sku} còn dưới 10 sản phẩm.` : null,
+          link: index % 2 === 0 ? '/products' : '/transfers',
+          read_at: created_at,
+          created_at,
+        }
+      }),
     ],
   }
 }
@@ -291,7 +306,7 @@ export function toMe(user: MockUser): Me {
     id: user.id,
     name: user.name,
     email: user.email,
-    avatar_url: null,
+    avatar_url: user.avatar_url ?? null,
     accent_color: user.accent_color ?? null,
     roles: rolesOf(user).map((role) => role.name),
     permissions: permissionsOf(user),
@@ -302,6 +317,7 @@ export function toUser({
   password: _password,
   role_ids: _roleIds,
   accent_color: _accentColor,
+  avatar_url: _avatarUrl,
   ...user
 }: MockUser): User {
   const owner = db.users.find((candidate) => candidate.id === user.id)

@@ -1,7 +1,7 @@
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, Link } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { User } from '@/api/types'
@@ -21,7 +21,6 @@ import { useRoles } from '@/features/roles/api'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { useDeleteUser, useUsers } from './api'
 import { USER_STATUSES, type UserSearch } from './search'
-import { UserForm } from './user-form'
 
 const route = getRouteApi('/app/users')
 
@@ -100,7 +99,6 @@ export function UsersPage() {
   const { data: roles = [] } = useRoles()
   const remove = useDeleteUser()
   const canManage = useCan('users.manage')
-  const [form, setForm] = useState<{ user?: User }>()
   const columns = useMemo(() => userColumns(t, me.id), [t, me.id])
 
   const deleteUser = async (user: User) => {
@@ -117,9 +115,11 @@ export function UsersPage() {
     <>
       <PageHeader title={t('users.title')} description={t('users.subtitle')}>
         <Can permission="users.manage">
-          <Button onClick={() => setForm({})}>
-            <PlusIcon />
-            {t('users.create')}
+          <Button asChild>
+            <Link to="/users/new">
+              <PlusIcon />
+              {t('users.create')}
+            </Link>
           </Button>
         </Can>
       </PageHeader>
@@ -151,9 +151,11 @@ export function UsersPage() {
           canManage
             ? (user) => (
                 <RowMenu label={user.name}>
-                  <DropdownMenuItem onSelect={() => setForm({ user })}>
-                    <PencilIcon />
-                    {t('common.edit')}
+                  <DropdownMenuItem asChild>
+                    <Link to="/users/$userId" params={{ userId: user.id }}>
+                      <PencilIcon />
+                      {t('common.edit')}
+                    </Link>
                   </DropdownMenuItem>
                   {user.id !== me.id && (
                     <DropdownMenuItem variant="destructive" onSelect={() => void deleteUser(user)}>
@@ -166,7 +168,6 @@ export function UsersPage() {
             : undefined
         }
       />
-      {form && <UserForm user={form.user} onClose={() => setForm(undefined)} />}
     </>
   )
 }

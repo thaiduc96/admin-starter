@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AccentPicker } from './accent-picker'
+import { AvatarPicker } from './avatar-picker'
 import { useUpdateMe } from './api'
 import type { SettingsTab } from './search'
 
@@ -28,7 +29,7 @@ const CARD = 'bg-card max-w-2xl space-y-5 rounded-lg border p-6'
 function ProfileForm() {
   const { t } = useTranslation()
   const me = useMe()
-  const update = useUpdateMe()
+  const update = useUpdateMe({ isForm: true })
   const schema = z.object({
     name: z
       .string()
@@ -45,6 +46,12 @@ function ProfileForm() {
   )
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={CARD}>
+      <section aria-labelledby="avatar-heading">
+        <h2 id="avatar-heading" className="mb-3 font-medium">
+          {t('settings.avatar')}
+        </h2>
+        <AvatarPicker />
+      </section>
       <Field label={t('settings.name')} required error={form.formState.errors.name?.message}>
         {(control) => <Input {...control} autoComplete="name" {...form.register('name')} />}
       </Field>
@@ -76,6 +83,7 @@ function PasswordForm() {
   })
   const { errors } = form.formState
   const change = useMutation({
+    meta: { showsFieldErrors: true },
     mutationFn: ({ current_password, password }: z.infer<typeof schema>) =>
       api.PUT('/auth/password', { body: { current_password, password } }),
     onSuccess: () => {

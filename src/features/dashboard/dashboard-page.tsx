@@ -1,19 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import {
-  PackageCheckIcon,
-  PackageIcon,
-  PackageXIcon,
-  TriangleAlertIcon,
-  UsersIcon,
-  type LucideIcon,
-} from 'lucide-react'
-import type { ReactNode } from 'react'
+import { PackageCheckIcon, PackageIcon, PackageXIcon, TriangleAlertIcon, UsersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { api, unwrap } from '@/api/client'
 import { Can, useCan, useMe } from '@/app/auth'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
+import { StatTile } from '@/components/stat-tile'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { UserAvatar } from '@/components/user-avatar'
@@ -22,45 +15,6 @@ import { formatDateTime, formatNumber } from '@/lib/format'
 import { ProductsByCategoryChart, ProductsByDayChart } from './charts'
 
 const RECENT_COUNT = 6
-
-function StatTile({
-  label,
-  value,
-  icon: Icon,
-  to,
-  search,
-}: {
-  label: string
-  value: number | undefined
-  icon: LucideIcon
-  to?: '/products' | '/users'
-  search?: ProductSearch
-}) {
-  const content: ReactNode = (
-    <>
-      <div className="flex items-center justify-between text-muted-foreground">
-        <span>{label}</span>
-        <Icon className="size-4" aria-hidden />
-      </div>
-      {value === undefined ? (
-        <Skeleton className="mt-2 h-8 w-20" />
-      ) : (
-        <p className="mt-1 text-[1.75rem] leading-9 font-semibold tracking-tight">{formatNumber(value)}</p>
-      )}
-    </>
-  )
-  const className = 'bg-card block rounded-lg border px-5 py-4'
-  if (!to) return <div className={className}>{content}</div>
-  return (
-    <Link
-      to={to}
-      search={search}
-      className={`${className} transition-colors outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring`}
-    >
-      {content}
-    </Link>
-  )
-}
 
 function RecentActivity() {
   const { t } = useTranslation()
@@ -86,14 +40,18 @@ function RecentActivity() {
         {data?.data.map((entry) => (
           <li key={entry.id} className="flex items-center gap-3 px-5 py-3">
             <UserAvatar name={entry.user?.name ?? t('common.system')} />
-            <p className="min-w-0 flex-1 truncate">
-              <span className="font-medium">{entry.user?.name ?? t('common.system')}</span>{' '}
-              <span className="text-muted-foreground lowercase">{t(`activity.actions.${entry.action}`)}</span>{' '}
-              {entry.action !== 'signed_in' && entry.subject_label}
-            </p>
-            <time dateTime={entry.created_at} className="text-xs whitespace-nowrap text-muted-foreground">
-              {formatDateTime(entry.created_at)}
-            </time>
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+              <p className="min-w-0 break-words">
+                <span className="font-medium">{entry.user?.name ?? t('common.system')}</span>{' '}
+                <span className="text-muted-foreground lowercase">
+                  {t(`activity.actions.${entry.action}`)}
+                </span>{' '}
+                {entry.action !== 'signed_in' && entry.subject_label}
+              </p>
+              <time dateTime={entry.created_at} className="text-xs whitespace-nowrap text-muted-foreground">
+                {formatDateTime(entry.created_at)}
+              </time>
+            </div>
           </li>
         ))}
       </ul>
@@ -120,36 +78,36 @@ export function DashboardPage() {
       </EmptyState>
     )
   }
-  const products = canSeeProducts ? ('/products' as const) : undefined
+  const figure = (value: number | undefined) => (value === undefined ? undefined : formatNumber(value))
+  const productsLink = (search: ProductSearch = {}) =>
+    canSeeProducts ? { to: '/products' as const, search } : undefined
   return (
     <>
       <PageHeader title={t('dashboard.greeting', { name: me.name })} description={t('dashboard.subtitle')} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           label={t('dashboard.totalProducts')}
-          value={data?.totals.products}
+          value={figure(data?.totals.products)}
           icon={PackageIcon}
-          to={products}
+          link={productsLink()}
         />
         <StatTile
           label={t('dashboard.activeProducts')}
-          value={data?.totals.active_products}
+          value={figure(data?.totals.active_products)}
           icon={PackageCheckIcon}
-          to={products}
-          search={{ status: 'active' }}
+          link={productsLink({ status: 'active' })}
         />
         <StatTile
           label={t('dashboard.outOfStock')}
-          value={data?.totals.out_of_stock}
+          value={figure(data?.totals.out_of_stock)}
           icon={PackageXIcon}
-          to={products}
-          search={{ sort: 'stock' }}
+          link={productsLink({ sort: 'stock' })}
         />
         <StatTile
           label={t('dashboard.users')}
-          value={data?.totals.users}
+          value={figure(data?.totals.users)}
           icon={UsersIcon}
-          to={canSeeUsers ? '/users' : undefined}
+          link={canSeeUsers ? { to: '/users' } : undefined}
         />
       </div>
       <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">

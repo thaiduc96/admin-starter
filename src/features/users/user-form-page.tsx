@@ -1,0 +1,190 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { getRouteApi, useNavigate } from '@tanstack/react-router'
+import type { TFunction } from 'i18next'
+import { TriangleAlertIcon } from 'lucide-react'
+import { Controller, useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { z } from 'zod'
+import { ApiError } from '@/api/client'
+import type { User } from '@/api/types'
+import { useMe } from '@/app/auth'
+import { EmptyState } from '@/components/empty-state'
+import { NotFoundPage } from '@/components/error-pages'
+import { Field } from '@/components/form/field'
+import { FormPage, FormSection } from '@/components/form/form-page'
+import { PasswordInput } from '@/components/form/password-input'
+import { showServerErrors } from '@/components/form/server-errors'
+import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
+import { LoadingPage } from '@/components/loading-page'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { useRoles } from '@/features/roles/api'
+import { useSaveUser, useUser } from './api'
+
+const editRoute = getRouteApi('/app/users/$userId')
+const MIN_PASSWORD = 8
+
+const userSchema = (t: TFunction) =>
+  z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, t('validation.required'))
+      .max(100, t('validation.maxLength', { max: 100 })),
+    email: z
+      .string()
+      .trim()
+      .min(1, t('validation.required'))
+      .pipe(z.email(t('validation.email'))),
+    password: z
+      .string()
+      .refine(
+        (value) => value === '' || value.length >= MIN_PASSWORD,
+        t('validation.minLength', { min: MIN_PASSWORD }),
+      ),
+    isActive: z.boolean(),
+    role_ids: z.array(z.string()),
+  })
+type UserValues = z.infer<ReturnType<typeof userSchema>>
+
+/** Creates an account, or edits the given one. The sample of a form that is a page of its own. */
+function UserForm({ user }: { user?: User }) {
+  const { t } = useTranslation()
+  const me = useMe()
+  const navigate = useNavigate()
+  const { data: roles = [] } = useRoles()
+  const save = useSaveUser(user?.id)
+  const form = useForm<UserValues>({
+    resolver: zodResolver(userSchema(t)),
+    defaultValues: {
+      name: user?.name ?? '',
+      email: user?.email ?? '',
+      password: '',
+      isActive: user?.status !== 'locked',
+      role_ids: user?.roles.map(({ id }) => id) ?? [],
+    },
+  })
+  const { errors, isDirty } = form.formState
+  const leave = useUnsavedChangesGuard(isDirty)
+
+  const submit = form.handleSubmit(({ isActive, password, ...values }) =>
+    save.mutate(
+      { ...values, status: isActive ? 'active' : 'locked', password: password || null },
+      {
+        onSuccess: () => {
+          toast.success(user ? t('users.updated') : t('users.created'))
+          leave(() => void navigate({ to: '/users' }))
+        },
+        onError: (error) =>
+          showServerErrors(error, form.setError, ['name', 'email', 'password', 'role_ids', 'isActive'], {
+            status: 'isActive',
+          }),
+      },
+    ),
+  )
+
+  return (
+    <FormPage
+      title={user ? t('users.edit') : t('users.create')}
+      description={user?.email}
+      backTo="/users"
+      isSubmitting={save.isPending}
+      error={errors.root?.message ?? errors.role_ids?.message ?? errors.isActive?.message}
+      onSubmit={(event) => void submit(event)}
+    >
+      <FormSection title={t('users.accountSection')} description={t('users.accountHint')}>
+        <div className="grid gap-5 @md:grid-cols-2">
+          <Field label={t('users.name')} required error={errors.name?.message}>
+            {(control) => <Input {...control} autoComplete="off" {...form.register('name')} />}
+          </Field>
+          <Field label={t('users.email')} required error={errors.email?.message}>
+            {(control) => <Input {...control} type="email" autoComplete="off" {...form.register('email')} />}
+          </Field>
+        </div>
+        <Field
+          label={t('users.password')}
+          hint={user ? t('users.passwordKeepHint') : t('users.passwordHint')}
+          error={errors.password?.message}
+          className="sm:max-w-sm"
+        >
+          {(control) => (
+            <PasswordInput {...control} autoComplete="new-password" {...form.register('password')} />
+          )}
+        </Field>
+      </FormSection>
+
+      <FormSection title={t('users.roles')} description={t('users.rolesHint')}>
+        <Controller
+          control={form.control}
+          name="role_ids"
+          render={({ field }) => (
+            <fieldset>
+              <legend className="sr-only">{t('users.roles')}</legend>
+              <div className="divide-y rounded-lg border">
+                {roles.map((role) => (
+                  <Label key={role.id} className="items-start px-4 py-3 font-normal">
+                    <Checkbox
+                      checked={field.value.includes(role.id)}
+                      onCheckedChange={(checked) =>
+                        field.onChange(
+                          checked ? [...field.value, role.id] : field.value.filter((id) => id !== role.id),
+                        )
+                      }
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-medium">{role.name}</span>
+                      {role.description && (
+                        <span className="mt-1 block leading-snug text-muted-foreground">
+                          {role.description}
+                        </span>
+                      )}
+                    </span>
+                  </Label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+        />
+      </FormSection>
+
+      <FormSection title={t('users.accessSection')} description={t('users.accessHint')}>
+        <Controller
+          control={form.control}
+          name="isActive"
+          render={({ field }) => (
+            <Label className="justify-between rounded-lg border px-4 py-3">
+              {t('users.statuses.active')}
+              <Switch checked={field.value} disabled={user?.id === me.id} onCheckedChange={field.onChange} />
+            </Label>
+          )}
+        />
+      </FormSection>
+    </FormPage>
+  )
+}
+
+export function UserCreatePage() {
+  return <UserForm />
+}
+
+export function UserEditPage() {
+  const { t } = useTranslation()
+  const { userId } = editRoute.useParams()
+  const { data: user, error, refetch } = useUser(userId)
+
+  if (error instanceof ApiError && error.status === 404) return <NotFoundPage />
+  if (error) {
+    return (
+      <EmptyState icon={TriangleAlertIcon} title={t('table.loadFailed')} hint={error.message}>
+        <Button variant="outline" onClick={() => void refetch()}>
+          {t('common.retry')}
+        </Button>
+      </EmptyState>
+    )
+  }
+  return user ? <UserForm key={user.id} user={user} /> : <LoadingPage />
+}

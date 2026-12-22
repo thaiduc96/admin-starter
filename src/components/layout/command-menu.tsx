@@ -47,7 +47,7 @@ export function CommandMenu() {
       <Button
         variant="outline"
         size="sm"
-        className="gap-2 font-normal text-muted-foreground sm:w-60 sm:justify-start"
+        className="gap-2 font-normal text-muted-foreground sm:w-44 sm:justify-start lg:w-60"
         onClick={() => setIsOpen(true)}
         aria-label={t('command.open')}
       >

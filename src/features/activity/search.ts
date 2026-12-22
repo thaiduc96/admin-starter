@@ -20,7 +20,9 @@ export const ACTION_TONES: Record<ActivityAction, Tone> = {
   signed_in: 'neutral',
 }
 
-export const activitySearchSchema = listSearchSchema
-  .extend(periodSearchSchema.shape)
-  .extend({ action: z.enum(ACTIVITY_ACTIONS).optional().catch(undefined) })
+export const activitySearchSchema = listSearchSchema.extend(periodSearchSchema.shape).extend({
+  action: z.enum(ACTIVITY_ACTIONS).optional().catch(undefined),
+  /** The id of the entry whose details are open. */
+  entry: z.coerce.string().optional().catch(undefined),
+})
 export type ActivitySearch = z.infer<typeof activitySearchSchema>

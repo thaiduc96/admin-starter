@@ -21,6 +21,7 @@ function useRefresh() {
 export function useSaveRole(id: string | undefined) {
   const refresh = useRefresh()
   return useMutation({
+    meta: { showsFieldErrors: true },
     mutationFn: (body: RoleInput) =>
       unwrap(
         id === undefined

@@ -15,7 +15,7 @@ npx vitest run src/test/app.test.tsx -t "permissions"
 ## Rules
 
 - The contract comes first: change `contract/openapi.yaml`, regenerate `src/api/schema.d.ts` (never edit it by hand), then the mock, then the screen. `contract/conformance.test.ts` must pass against the mock.
-- A new list screen copies `src/features/products`. Steps: `docs/new-screen.md`.
+- A new list screen copies `src/features/products`; a full-page form copies `src/features/users/user-form-page.tsx`; a report copies `src/features/reports`. Steps: `docs/new-screen.md`.
 - No text in components: add it to `src/locales/vi.ts` (the source of truth) and `en.ts`.
 - No raw colours: use the tokens of `src/styles/app.css`. `src/lib/accent.ts` derives the ones that depend on the user's main colour.
 - List state (page, sort, filters, open form) lives in the address, not in `useState`.
@@ -24,6 +24,8 @@ npx vitest run src/test/app.test.tsx -t "permissions"
 
 ## Gotchas
 
+- A mutation behind a form sets `meta: { showsFieldErrors: true }`; without it a 422 also shows as a toast.
+- `public/theme.js` paints the theme before the app loads (the CSP forbids an inline script). Keep it in step with `src/app/theme.tsx`.
 - `src/main.tsx` tests `import.meta.env.VITE_API_MOCK` literally so the build can drop the mock. Going through `config` would ship it.
 - Toasts render outside the router: no `<Link>` in them, use an `action` with `useNavigate`.
 - `<Navigate>` cannot take a path that carries its own search; the login page uses `router.history.replace`.

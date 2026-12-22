@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, unwrap } from '@/api/client'
 import type { Activity } from '@/api/types'
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime } from '@/lib/format'
+import { useCloseOnError } from '@/lib/use-close-on-error'
 import { ACTION_TONES, ACTIVITY_ACTIONS, type ActivitySearch } from './search'
 
 const route = getRouteApi('/app/activity')
@@ -62,7 +63,7 @@ function ActivityDetail({ entry, onClose }: { entry: Activity; onClose: () => vo
           </SheetTitle>
           <SheetDescription>{entry.subject_label}</SheetDescription>
         </SheetHeader>
-        <div className="space-y-6 overflow-y-auto px-6 py-5">
+        <div className="space-y-4 overflow-y-auto px-6 py-5">
           <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
             {facts.map(([label, value]) => (
               <div key={label} className="contents">
@@ -71,6 +72,7 @@ function ActivityDetail({ entry, onClose }: { entry: Activity; onClose: () => vo
               </div>
             ))}
           </dl>
+          <h3 className="font-medium">{t('activity.changes')}</h3>
           {entry.changes.length === 0 ? (
             <p className="text-muted-foreground">{t('activity.noChanges')}</p>
           ) : (
@@ -103,17 +105,36 @@ function ActivityDetail({ entry, onClose }: { entry: Activity; onClose: () => vo
   )
 }
 
+/** The entry named by `?entry=`: from the page that is on screen, or else from the server. */
+function useEntryFromAddress(id: string | undefined, listed: Activity[] | undefined, onClose: () => void) {
+  const fromList = listed?.find((entry) => entry.id === id)
+  const { data, error } = useQuery({
+    queryKey: ['activity', 'entry', id],
+    enabled: id !== undefined && !fromList,
+    queryFn: async () =>
+      (await unwrap(api.GET('/activity/{id}', { params: { path: { id: id ?? '' } } }))).data,
+  })
+  useCloseOnError(error, onClose)
+  return id === undefined ? undefined : (fromList ?? data)
+}
+
 export function ActivityPage() {
   const { t } = useTranslation()
-  const search = route.useSearch()
+  const { entry: entryId, ...search } = route.useSearch()
+  const navigate = route.useNavigate()
   const update = useListSearchUpdate<ActivitySearch>()
-  const [entry, setEntry] = useState<Activity>()
+  const setEntry = useCallback(
+    (id: string | undefined) => void navigate({ search: (previous) => ({ ...previous, entry: id }) }),
+    [navigate],
+  )
+  const closeEntry = useCallback(() => setEntry(undefined), [setEntry])
   const columns = useMemo(() => activityColumns(t), [t])
   const query = useQuery({
     queryKey: ['activity', search],
     queryFn: () => unwrap(api.GET('/activity', { params: { query: search } })),
     placeholderData: keepPreviousData,
   })
+  const entry = useEntryFromAddress(entryId, query.data?.data, closeEntry)
 
   return (
     <>
@@ -143,14 +164,14 @@ export function ActivityPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setEntry(row)}
+            onClick={() => setEntry(row.id)}
             aria-label={`${t('activity.detail')}: ${row.subject_label}`}
           >
             {t('activity.detail')}
           </Button>
         )}
       />
-      {entry && <ActivityDetail entry={entry} onClose={() => setEntry(undefined)} />}
+      {entry && <ActivityDetail entry={entry} onClose={closeEntry} />}
     </>
   )
 }

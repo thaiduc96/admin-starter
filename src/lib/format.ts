@@ -9,6 +9,14 @@ export const formatMoney = (dong: number) =>
     dong,
   )
 
+/** "1,2 tỷ": a large figure where there is no room for every digit. */
+export const formatCompact = (value: number) =>
+  new Intl.NumberFormat(locale(), {
+    notation: 'compact',
+    compactDisplay: 'long',
+    maximumFractionDigits: 1,
+  }).format(value)
+
 export const formatDate = (iso: string) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: 'short' }).format(new Date(iso))
 
@@ -23,3 +31,7 @@ export const toIsoDay = (date: Date) =>
 
 /** A calendar day from the API. `new Date('2026-12-22')` would be midnight UTC, another day in some zones. */
 export const fromIsoDay = (day: string) => new Date(`${day}T00:00:00`)
+
+/** A calendar day from the API, as the user reads dates. */
+export const formatDay = (day: string) =>
+  new Intl.DateTimeFormat(locale(), { dateStyle: 'short' }).format(fromIsoDay(day))

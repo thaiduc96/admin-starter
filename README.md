@@ -20,12 +20,15 @@ Mở địa chỉ hiện ra trong terminal. Không cần backend: API được g
 
 ## Có sẵn
 
-- Đăng nhập bằng mật khẩu và Microsoft, đổi mật khẩu, hồ sơ cá nhân
+- Đăng nhập bằng mật khẩu và Microsoft, đổi mật khẩu, hồ sơ cá nhân có ảnh đại diện
 - Người dùng, vai trò, quyền, nhật ký thao tác
 - Bảng điều khiển với chỉ số và biểu đồ
+- Báo cáo mẫu: gộp nhóm, lọc theo ngày, biểu đồ, bảng có dòng tổng, xuất CSV, in
+- Trang thông báo: lọc chưa đọc, đánh dấu từng dòng hoặc tất cả
 - Màn hình mẫu "Sản phẩm": tìm, lọc, sắp xếp, phân trang, chọn nhiều, thêm, sửa, xóa, tải ảnh, nhập và xuất Excel chạy nền
-- Tìm nhanh (⌘K hoặc Ctrl K), thông báo, trang lỗi
-- Sáng và tối, tiếng Việt và tiếng Anh, dùng được trên điện thoại
+- Hai kiểu form mẫu: ngăn kéo (sản phẩm, vai trò) và cả trang (người dùng)
+- Tìm nhanh (⌘K hoặc Ctrl K), trang lỗi
+- Sáng và tối, tiếng Việt và tiếng Anh, dùng được trên điện thoại và máy tính bảng
 - Mỗi người tự chọn màu chính, màu được lưu theo tài khoản
 
 ## Bắt đầu dự án mới

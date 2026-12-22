@@ -12,6 +12,15 @@ export const useUsers = (query: UserSearch) =>
     placeholderData: keepPreviousData,
   })
 
+export const useUser = (id: string) =>
+  useQuery({
+    queryKey: ['user', id],
+    // A form must start from what is stored now, never from an older copy.
+    gcTime: 0,
+    staleTime: Infinity,
+    queryFn: async () => (await unwrap(api.GET('/users/{id}', { params: { path: { id } } }))).data,
+  })
+
 /** `me` too: the user may have edited their own account. */
 function useRefresh() {
   const queryClient = useQueryClient()
@@ -26,6 +35,7 @@ function useRefresh() {
 export function useSaveUser(id: string | undefined) {
   const refresh = useRefresh()
   return useMutation({
+    meta: { showsFieldErrors: true },
     mutationFn: (body: UserInput) =>
       unwrap(
         id === undefined

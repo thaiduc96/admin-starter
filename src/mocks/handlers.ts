@@ -102,17 +102,21 @@ function compare(a: unknown, b: unknown) {
   return String(a ?? '').localeCompare(String(b ?? ''), 'vi')
 }
 
-function paginate<T extends object>(rows: T[], query: URLSearchParams, sortable: (keyof T & string)[]) {
+function pageOf<T extends object>(rows: T[], query: URLSearchParams, sortable: (keyof T & string)[]) {
   const sort = query.get('sort') ?? '-created_at'
   const field = sortable.find((name) => name === sort.replace(/^-/, ''))
   const direction = sort.startsWith('-') ? -1 : 1
   const sorted = field ? rows.toSorted((a, b) => direction * compare(a[field], b[field])) : rows
   const page = Math.max(1, Number(query.get('page')) || 1)
   const per_page = Math.min(100, Math.max(1, Number(query.get('per_page')) || 20))
-  return HttpResponse.json({
+  return {
     data: sorted.slice((page - 1) * per_page, page * per_page),
     meta: { page, per_page, total: rows.length },
-  })
+  }
+}
+
+function paginate<T extends object>(rows: T[], query: URLSearchParams, sortable: (keyof T & string)[]) {
+  return HttpResponse.json(pageOf(rows, query, sortable))
 }
 
 const queryOf = (request: Request) => new URL(request.url).searchParams
@@ -217,6 +221,29 @@ function dataUrl(bytes: ArrayBuffer, type: string) {
   return `data:${type};base64,${btoa(binary)}`
 }
 
+const REPORT_GROUPS = { category: PRODUCT_CATEGORIES, status: PRODUCT_STATUSES } as const
+
+function reportFigures(products: Product[]) {
+  return {
+    products: products.length,
+    out_of_stock: products.filter((product) => product.stock === 0).length,
+    stock: products.reduce((sum, product) => sum + product.stock, 0),
+    stock_value: products.reduce((sum, product) => sum + product.price * product.stock, 0),
+  }
+}
+
+function productReport(group_by: keyof typeof REPORT_GROUPS, query: URLSearchParams) {
+  const products = db.products.filter((product) => inPeriod(product.created_at, query))
+  return {
+    group_by,
+    rows: REPORT_GROUPS[group_by].map((group) => ({
+      group,
+      ...reportFigures(products.filter((product) => product[group_by] === group)),
+    })),
+    totals: reportFigures(products),
+  }
+}
+
 function dashboardFigures() {
   const dayOf = (iso: string) => new Date(iso).toLocaleDateString('sv')
   const days = Array.from({ length: 30 }, (_, index) =>
@@ -273,12 +300,19 @@ const auth = [
   http.patch(
     url('/auth/me'),
     guarded([], async ({ request, user }) => {
-      const input = (await request.json()) as { name?: string; accent_color?: string | null }
+      const input = (await request.json()) as {
+        name?: string
+        accent_color?: string | null
+        avatar_id?: string | null
+      }
+      const avatar = db.files.find((file) => file.id === input.avatar_id)
+      if (input.avatar_id && !avatar) return invalid({ avatar_id: ['Không tìm thấy ảnh này.'] })
       if (input.name !== undefined && !input.name.trim()) return invalid({ name: ['Vui lòng nhập họ tên.'] })
       if (input.accent_color && !/^#[0-9a-f]{6}$/.test(input.accent_color))
         return invalid({ accent_color: ['Màu không hợp lệ.'] })
       if (input.name !== undefined) user.name = input.name.trim()
       if (input.accent_color !== undefined) user.accent_color = input.accent_color
+      if (input.avatar_id !== undefined) user.avatar_url = avatar?.url ?? null
       return HttpResponse.json({ data: toMe(user) })
     }),
   ),
@@ -299,6 +333,16 @@ const products = [
   http.get(
     url('/dashboard'),
     guarded([], () => HttpResponse.json(dashboardFigures())),
+  ),
+  http.get(
+    url('/reports/products'),
+    guarded(['reports.view'], ({ request }) => {
+      const query = queryOf(request)
+      const group_by = query.get('group_by') ?? 'category'
+      if (group_by !== 'category' && group_by !== 'status')
+        return invalid({ group_by: ['Cách gộp không hợp lệ.'] })
+      return HttpResponse.json(productReport(group_by, query))
+    }),
   ),
   http.get(
     url('/products'),
@@ -488,6 +532,13 @@ const administration = [
       return HttpResponse.json({ data: toUser(user) }, { status: 201 })
     }),
   ),
+  http.get(
+    url('/users/:id'),
+    guarded(['users.view'], ({ params }) => {
+      const user = db.users.find(({ id }) => id === params.id)
+      return user ? HttpResponse.json({ data: toUser(user) }) : failure('not_found')
+    }),
+  ),
   http.put(
     url('/users/:id'),
     guarded(['users.manage'], async ({ request, params, user: self }) => {
@@ -571,13 +622,29 @@ const administration = [
     }),
   ),
   http.get(
+    url('/activity/:id'),
+    guarded(['activity.view'], ({ params }) => {
+      const entry = db.activity.find(({ id }) => id === params.id)
+      return entry ? HttpResponse.json({ data: entry }) : failure('not_found')
+    }),
+  ),
+  http.get(
     url('/notifications'),
-    guarded([], () =>
-      HttpResponse.json({
-        data: db.notifications.slice(0, 20),
-        unread: db.notifications.filter(({ read_at }) => !read_at).length,
-      }),
-    ),
+    guarded([], ({ request }) => {
+      const query = queryOf(request)
+      const unread = db.notifications.filter(({ read_at }) => !read_at)
+      const rows = query.get('unread') === 'true' ? unread : db.notifications
+      return HttpResponse.json({ ...pageOf(rows, query, ['created_at']), unread: unread.length })
+    }),
+  ),
+  http.post(
+    url('/notifications/:id/read'),
+    guarded([], ({ params }) => {
+      const notification = db.notifications.find(({ id }) => id === params.id)
+      if (!notification) return failure('not_found')
+      notification.read_at ??= new Date().toISOString()
+      return noContent()
+    }),
   ),
   http.post(
     url('/notifications/read-all'),

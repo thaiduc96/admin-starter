@@ -18,6 +18,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { usePageTitle } from '@/lib/page-title'
 
 const route = getRouteApi('/login')
 
@@ -46,6 +48,7 @@ function PasswordForm() {
   })
   const { errors } = form.formState
   const login = useMutation({
+    meta: { showsFieldErrors: true },
     mutationFn: (body: z.infer<typeof schema>) => unwrap(api.POST('/auth/login', { body })),
     // The login page then sees an account and leaves.
     onSuccess: ({ data }) => queryClient.setQueryData(ME_KEY, data),
@@ -91,15 +94,17 @@ export function LoginPage() {
   const { t } = useTranslation()
   const { return_to: returnTo = '/', error } = route.useSearch()
   const { data: me } = useQuery(meQuery)
-  const { data: methods } = useQuery({
+  const {
+    data: methods,
+    error: methodsError,
+    refetch: retryMethods,
+  } = useQuery({
     queryKey: ['auth-config'],
     queryFn: () => unwrap(api.GET('/auth/config')),
     staleTime: Infinity,
   })
 
-  useEffect(() => {
-    document.title = `${t('auth.title')} | ${config.appName}`
-  }, [t])
+  usePageTitle(t('auth.title'))
 
   if (me) return <ReturnTo path={returnTo} />
 
@@ -117,6 +122,21 @@ export function LoginPage() {
             <p role="alert" className="mb-4 rounded-md bg-danger-soft px-3 py-2 text-danger">
               {t('auth.microsoftFailed')}
             </p>
+          )}
+          {!methods && !methodsError && (
+            <output className="block space-y-4" aria-label={t('common.loading')}>
+              <Skeleton className="h-9" />
+              <Skeleton className="h-9" />
+              <Skeleton className="h-9" />
+            </output>
+          )}
+          {methodsError && (
+            <div role="alert" className="space-y-3 rounded-md bg-danger-soft px-3 py-3 text-danger">
+              <p>{methodsError.message}</p>
+              <Button variant="outline" size="sm" onClick={() => void retryMethods()}>
+                {t('common.retry')}
+              </Button>
+            </div>
           )}
           {methods?.password && <PasswordForm />}
           {methods?.password && methods.microsoft && (

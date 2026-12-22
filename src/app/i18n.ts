@@ -17,7 +17,7 @@ declare module 'i18next' {
 
 void i18n.use(initReactI18next).init({
   resources: { vi: { translation: vi }, en: { translation: en } },
-  lng: stored && stored in LANGUAGES ? stored : 'vi',
+  lng: stored && Object.hasOwn(LANGUAGES, stored) ? stored : 'vi',
   fallbackLng: 'vi',
   interpolation: { escapeValue: false },
   initAsync: false,

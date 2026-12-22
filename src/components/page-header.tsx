@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
-import { config } from '@/app/config'
+import type { ReactNode } from 'react'
+import { usePageTitle } from '@/lib/page-title'
 
 export function PageHeader({
   title,
@@ -10,9 +10,7 @@ export function PageHeader({
   description?: string
   children?: ReactNode
 }) {
-  useEffect(() => {
-    document.title = `${title} | ${config.appName}`
-  }, [title])
+  usePageTitle(title)
 
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">

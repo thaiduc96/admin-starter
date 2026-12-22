@@ -10,7 +10,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PageMeta } from '@/api/types'
 import { EmptyState } from '@/components/empty-state'
@@ -26,7 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { hasFilters, nextSort, type ListSearch } from './list-search'
 import { SearchFilter } from './filters'
-import { Pagination } from './pagination'
+import { Pagination, useLastPageWhenBeyond } from './pagination'
 
 export interface Column<Row> {
   id: string
@@ -61,16 +61,21 @@ interface DataTableProps<Row extends { id: string }, Search extends ListSearch> 
 
 const SKELETON_ROWS = 8
 
+/** What the browser remembers under the key, unless somebody else wrote something there. */
+function storedIds(storageKey: string): string[] | undefined {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    return Array.isArray(stored) ? stored.map(String) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function useHiddenColumns<Row>(name: string, columns: Column<Row>[]) {
   const storageKey = `columns:${name}`
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => {
-    const stored = localStorage.getItem(storageKey)
-    return new Set(
-      stored
-        ? (JSON.parse(stored) as string[])
-        : columns.filter((column) => column.hidden).map(({ id }) => id),
-    )
-  })
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(
+    () => new Set(storedIds(storageKey) ?? columns.filter((column) => column.hidden).map(({ id }) => id)),
+  )
   const toggle = (id: string) => {
     const next = new Set(hidden)
     if (!next.delete(id)) next.add(id)
@@ -188,6 +193,12 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
   const columnCount = visible.length + (selection ? 1 : 0) + (rowActions ? 1 : 0)
   const pageIds = rows.map((row) => row.id)
   const selectedOnPage = pageIds.filter((id) => selection?.ids.has(id)).length
+
+  const goToPage = useCallback(
+    (page: number) => onSearchChange({ page: page === 1 ? undefined : page } as Partial<Search>),
+    [onSearchChange],
+  )
+  useLastPageWhenBeyond(query.data?.meta, query.isFetching, goToPage)
 
   const toggleRow = (id: string) => {
     const next = new Set(selection?.ids)
@@ -328,7 +339,7 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
       {query.data && query.data.meta.total > 0 && (
         <Pagination
           meta={query.data.meta}
-          onPageChange={(page) => onSearchChange({ page: page === 1 ? undefined : page } as Partial<Search>)}
+          onPageChange={goToPage}
           onPageSizeChange={(per_page) => onSearchChange({ per_page } as Partial<Search>)}
         />
       )}
