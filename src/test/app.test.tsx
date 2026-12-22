@@ -199,7 +199,9 @@ describe('a session that ends while the app is open', () => {
       }),
     )
     db.sessionUserId = null
-    const polling = setInterval(() => void queryClient.refetchQueries({ queryKey: ['products'] }), 100)
+    // Joins a list still under way, so that its refusal arrives however slow the machine is.
+    const poll = () => void queryClient.refetchQueries({ queryKey: ['products'] }, { cancelRefetch: false })
+    const polling = setInterval(poll, 100)
     try {
       expect(await signInDialog()).toBeTruthy()
     } finally {
