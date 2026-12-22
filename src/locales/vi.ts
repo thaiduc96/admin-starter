@@ -61,6 +61,7 @@ export const vi = {
     sessionEnded: 'Phiên đăng nhập đã hết',
     sessionEndedHint: 'Đăng nhập lại để tiếp tục. Những gì bạn đang nhập vẫn còn nguyên.',
     otherAccount: 'Đăng nhập bằng tài khoản khác',
+    refusedLate: 'Thao tác vừa rồi chưa được thực hiện, vì lúc đó phiên đăng nhập đã hết. Hãy làm lại.',
     logout: 'Đăng xuất',
     showPassword: 'Hiện mật khẩu',
     hidePassword: 'Ẩn mật khẩu',

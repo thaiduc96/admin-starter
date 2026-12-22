@@ -1,6 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, isRefusal, isSignedOut, reasonOf } from '@/api/client'
+import i18n from './i18n'
 import { endSession } from './session'
 
 const MAX_RETRIES = 2
@@ -27,8 +28,11 @@ export const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError(error, _variables, _onMutateResult, mutation) {
       if (isSignedOut(error)) {
-        // The sign-in dialog says what happened.
-        void endSession(queryClient)
+        // The sign-in dialog says what happened, unless the user has signed in again in the meantime.
+        void endSession(queryClient).then((isOver) => {
+          // Also with `showsOwnError`: a caller leaves a 401 to the dialog, which does not come here.
+          if (!isOver) toast.error(i18n.t('auth.refusedLate'))
+        })
         return
       }
       if (mutation.meta?.showsOwnError) return
