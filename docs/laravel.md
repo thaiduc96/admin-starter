@@ -167,27 +167,47 @@ Laravel đổi một số exception trước khi gọi hàm này: `Authorization
 
 ## Từ chối khi bản ghi đã bị người khác sửa
 
-Giao diện gửi `seen_updated_at` khi sửa (xem [backend-guide.md](backend-guide.md)). Gọi hàm này sau khi kiểm tra quyền và dữ liệu, trước khi lưu:
+Mỗi resource trả thêm `'version' => RecordVersion::of($this->resource)` (xem [backend-guide.md](backend-guide.md)):
 
 ```php
-final class StaleEdit
+final class RecordVersion
 {
-    public static function refuse(Request $request, Model $record): void
+    public static function of(Product|User|Role $record): string
     {
-        $seen = $request->validate(['seen_updated_at' => ['sometimes', 'date']])['seen_updated_at'] ?? null;
+        $ids = fn (Collection $related): array => $related->pluck('id')->sort()->values()->all();
 
-        abort_if(
-            $seen !== null && Carbon::parse($seen)->getTimestamp() !== $record->updated_at?->getTimestamp(),
-            409,
-            __('Có người vừa thay đổi dữ liệu này sau khi bạn mở.'),
-        );
+        $fields = match (true) {
+            $record instanceof User => [...$record->only(['name', 'email', 'status']), $ids($record->roles)],
+            $record instanceof Role => [...$record->only(['name', 'description']), $ids($record->permissions)],
+            default => $record->only(['sku', 'name', 'category', 'status', 'price', 'stock', 'description', 'image_id']),
+        };
+
+        return hash('xxh128', json_encode($fields, JSON_THROW_ON_ERROR));
     }
 }
 ```
 
-- So sánh theo giây, vì cột `timestamps()` của Laravel chỉ lưu đến giây. Hai lần lưu trong cùng một giây vì vậy không phân biệt được.
-- Quyền và vai trò nằm ở bảng nối, nên lưu chúng không đổi `updated_at`. Gọi thêm `$role->touch()` hoặc `$user->touch()` sau `sync()`.
-- Ghi `last_login_at` thì ngược lại, không được đổi `updated_at`: `User::withoutTimestamps(fn () => $user->forceFill(['last_login_at' => now()])->save())`.
+Khi lưu, khóa dòng rồi mới so sánh. Trong request, khai báo `'version' => ['nullable', 'string']`:
+
+```php
+public function update(SaveUserRequest $request, User $user): UserResource
+{
+    DB::transaction(function () use ($request, $user): void {
+        $current = User::query()->lockForUpdate()->findOrFail($user->id);
+        $seen = $request->validated('version');
+        abort_if($seen !== null && $seen !== RecordVersion::of($current), 409, __('Có người vừa sửa bản ghi này.'));
+
+        $current->fill($request->safe()->only(['name', 'email', 'status']))->save();
+        $current->roles()->sync($request->validated('role_ids'));
+    });
+
+    return new UserResource($user->refresh());
+}
+```
+
+- Tính `version` từ bản ghi vừa đọc trong cơ sở dữ liệu, nên gọi `refresh()` trước khi trả kết quả. Giá trị vừa gán từ request có thể khác kiểu (`"10"` và `10`) và cho ra mã khác.
+- Danh sách phải nạp sẵn quan hệ (`with('roles')`), nếu không mỗi dòng thêm một câu truy vấn.
+- Nếu dùng thêm `Cache::lock`, lấy khóa **bên ngoài** transaction. Với cache lưu trong cơ sở dữ liệu, lấy khóa là một lệnh `insert`. Trên PostgreSQL, một lệnh `insert` thất bại làm hỏng cả transaction, nên mọi lệnh sau đó đều báo lỗi.
 
 ## Những chỗ dễ sai
 
@@ -204,7 +224,7 @@ final class StaleEdit
 - **Xuất Excel.** Ô bắt đầu bằng `=` phải ghi dạng chữ (`DataType::TYPE_STRING`).
 - **Quyền sửa tài khoản.** Không cho ai cấp quyền mà chính họ không có, hoặc sửa tài khoản có nhiều quyền hơn họ. Thiếu hai điều này, quyền "sửa người dùng" đồng nghĩa với toàn quyền.
 - **Quyền sửa vai trò.** Cũng không cho ai **gỡ** khỏi vai trò một quyền mà chính họ không có. Nếu không, họ làm yếu vai trò của một tài khoản mạnh hơn, đặt lại mật khẩu của tài khoản đó, rồi chiếm được nó khi vai trò được sửa lại.
-- **Luật `unique` không đủ.** Hai lần lưu cùng lúc đều qua được luật này. Thêm chỉ mục unique trong cơ sở dữ liệu (lỗi khi đó thành `409` theo bảng trên), hoặc khóa bằng `Cache::lock` rồi kiểm tra lại.
+- **Luật `unique` không đủ.** Hai lần lưu cùng lúc đều qua được luật này. Thêm chỉ mục unique trong cơ sở dữ liệu (lỗi khi đó thành `409` theo bảng trên), hoặc khóa bằng `Cache::lock` bên ngoài transaction rồi kiểm tra lại.
 - **Ngày trong bộ lọc.** Giới hạn khoảng, ví dụ từ năm 1900 đến 3000. Năm 0001 đổi sang UTC làm PostgreSQL báo lỗi, thành lỗi 500.
 - **`return_to` sau khi đăng nhập.** Từ chối `//`, dấu `\`, `..` (cả dạng `%2e%2e`) và ký tự điều khiển.
 

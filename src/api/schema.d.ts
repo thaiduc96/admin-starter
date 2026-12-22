@@ -641,13 +641,15 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            version: components["schemas"]["RecordVersion"];
         };
+        /** @description Changes whenever something a form can edit has changed. Opaque. */
+        RecordVersion: string;
         /**
-         * Format: date-time
-         * @description `updated_at` of the record when the form was opened. When somebody has changed the record since then,
-         *     the update is refused (409). Ignored when a record is created.
+         * @description `version` of the record the form was filled from. When the record has another one by now, the update is
+         *     refused (409). Ignored when a record is created.
          */
-        SeenUpdatedAt: string;
+        SeenVersion: string;
         ProductInput: {
             sku: string;
             name: string;
@@ -657,7 +659,7 @@ export interface components {
             stock: number;
             description: string | null;
             image_id: string | null;
-            seen_updated_at?: components["schemas"]["SeenUpdatedAt"];
+            version?: components["schemas"]["SeenVersion"];
         };
         FileInput: {
             /** Format: binary */
@@ -709,11 +711,7 @@ export interface components {
             last_login_at: string | null;
             /** Format: date-time */
             created_at: string;
-            /**
-             * Format: date-time
-             * @description Not changed by a sign-in
-             */
-            updated_at: string;
+            version: components["schemas"]["RecordVersion"];
         };
         UserInput: {
             name: string;
@@ -723,7 +721,7 @@ export interface components {
             role_ids: string[];
             /** @description On create, null for an account that only signs in with Microsoft. On update, null keeps the current one. */
             password: string | null;
-            seen_updated_at?: components["schemas"]["SeenUpdatedAt"];
+            version?: components["schemas"]["SeenVersion"];
         };
         RoleRef: {
             id: string;
@@ -736,17 +734,13 @@ export interface components {
             is_system: boolean;
             permissions: components["schemas"]["Permission"][];
             users_count: number;
-            /**
-             * Format: date-time
-             * @description Also changed with the permissions
-             */
-            updated_at: string;
+            version: components["schemas"]["RecordVersion"];
         };
         RoleInput: {
             name: string;
             description: string | null;
             permissions: components["schemas"]["Permission"][];
-            seen_updated_at?: components["schemas"]["SeenUpdatedAt"];
+            version?: components["schemas"]["SeenVersion"];
         };
         /** @enum {string} */
         ActivityAction: "created" | "updated" | "deleted" | "imported" | "exported" | "signed_in";

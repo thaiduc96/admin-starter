@@ -37,7 +37,7 @@ export function useSaveUser(user: User | undefined) {
   return useMutation({
     meta: { showsFieldErrors: true },
     mutationFn: (input: UserInput) => {
-      const body = { ...input, seen_updated_at: user?.updated_at }
+      const body = { ...input, version: user?.version }
       return unwrap(
         user
           ? api.PUT('/users/{id}', { params: { path: { id: user.id } }, body })

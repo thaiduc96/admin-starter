@@ -747,7 +747,7 @@ components:
     ProductCategory: { type: string, enum: [lighting, switch, cable, fan, appliance] }
     Product:
       type: object
-      required: [id, sku, name, category, status, price, stock, description, image, created_at, updated_at]
+      required: [id, sku, name, category, status, price, stock, description, image, created_at, updated_at, version]
       properties:
         id: { type: string }
         sku: { type: string }
@@ -760,12 +760,15 @@ components:
         image: { oneOf: [{ $ref: '#/components/schemas/StoredFile' }, { type: 'null' }] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    SeenUpdatedAt:
+        version: { $ref: '#/components/schemas/RecordVersion' }
+    RecordVersion:
       type: string
-      format: date-time
+      description: Changes whenever something a form can edit has changed. Opaque.
+    SeenVersion:
+      type: string
       description: |
-        `updated_at` of the record when the form was opened. When somebody has changed the record since then,
-        the update is refused (409). Ignored when a record is created.
+        `version` of the record the form was filled from. When the record has another one by now, the update is
+        refused (409). Ignored when a record is created.
     ProductInput:
       type: object
       required: [sku, name, category, status, price, stock, description, image_id]
@@ -778,7 +781,7 @@ components:
         stock: { type: integer, minimum: 0 }
         description: { type: [string, 'null'], maxLength: 2000 }
         image_id: { type: [string, 'null'] }
-        seen_updated_at: { $ref: '#/components/schemas/SeenUpdatedAt' }
+        version: { $ref: '#/components/schemas/SeenVersion' }
     FileInput:
       type: object
       required: [file]
@@ -818,7 +821,7 @@ components:
     UserStatus: { type: string, enum: [active, locked] }
     User:
       type: object
-      required: [id, name, email, avatar_url, status, roles, last_login_at, created_at, updated_at]
+      required: [id, name, email, avatar_url, status, roles, last_login_at, created_at, version]
       properties:
         id: { type: string }
         name: { type: string }
@@ -828,7 +831,7 @@ components:
         roles: { type: array, items: { $ref: '#/components/schemas/RoleRef' } }
         last_login_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time, description: Not changed by a sign-in }
+        version: { $ref: '#/components/schemas/RecordVersion' }
     UserInput:
       type: object
       required: [name, email, status, role_ids, password]
@@ -841,14 +844,14 @@ components:
           type: [string, 'null']
           minLength: 8
           description: On create, null for an account that only signs in with Microsoft. On update, null keeps the current one.
-        seen_updated_at: { $ref: '#/components/schemas/SeenUpdatedAt' }
+        version: { $ref: '#/components/schemas/SeenVersion' }
     RoleRef:
       type: object
       required: [id, name]
       properties: { id: { type: string }, name: { type: string } }
     Role:
       type: object
-      required: [id, name, description, is_system, permissions, users_count, updated_at]
+      required: [id, name, description, is_system, permissions, users_count, version]
       properties:
         id: { type: string }
         name: { type: string }
@@ -856,7 +859,7 @@ components:
         is_system: { type: boolean }
         permissions: { type: array, items: { $ref: '#/components/schemas/Permission' } }
         users_count: { type: integer }
-        updated_at: { type: string, format: date-time, description: Also changed with the permissions }
+        version: { $ref: '#/components/schemas/RecordVersion' }
     RoleInput:
       type: object
       required: [name, description, permissions]
@@ -864,7 +867,7 @@ components:
         name: { type: string, maxLength: 60 }
         description: { type: [string, 'null'], maxLength: 200 }
         permissions: { type: array, items: { $ref: '#/components/schemas/Permission' } }
-        seen_updated_at: { $ref: '#/components/schemas/SeenUpdatedAt' }
+        version: { $ref: '#/components/schemas/SeenVersion' }
     ActivityAction: { type: string, enum: [created, updated, deleted, imported, exported, signed_in] }
     Activity:
       type: object

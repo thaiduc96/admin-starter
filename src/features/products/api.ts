@@ -45,7 +45,7 @@ function useRefresh() {
 }
 
 /** What the form holds: the fields of the contract, with a new picture not uploaded yet. */
-export type ProductChange = Omit<ProductInput, 'image_id' | 'seen_updated_at'> & { image: ImageValue }
+export type ProductChange = Omit<ProductInput, 'image_id' | 'version'> & { image: ImageValue }
 
 async function imageIdOf({ file, isRemoved }: ImageValue, current: StoredFile | null | undefined) {
   if (file) return (await uploadImage(file)).id
@@ -59,7 +59,7 @@ export function useSaveProduct(product: Product | undefined) {
     meta: { showsFieldErrors: true },
     mutationFn: async ({ image, ...fields }: ProductChange) => {
       const image_id = await imageIdOf(image, product?.image)
-      const body = { ...fields, image_id, seen_updated_at: product?.updated_at }
+      const body = { ...fields, image_id, version: product?.version }
       return unwrap(
         product
           ? api.PUT('/products/{id}', { params: { path: { id: product.id } }, body })

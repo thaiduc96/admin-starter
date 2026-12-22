@@ -85,12 +85,13 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 
 ## Hai người cùng sửa một bản ghi
 
-Khi sửa, giao diện gửi kèm `seen_updated_at`: giá trị `updated_at` của bản ghi lúc mở form. Nếu bản ghi đã đổi từ lúc đó, trả `409` và không lưu gì. Thiếu bước này, người lưu sau xóa mất thay đổi của người lưu trước mà không ai biết.
+Mỗi bản ghi mà form sửa được (sản phẩm, người dùng, vai trò) có trường `version`. Khi sửa, giao diện gửi lại `version` của bản ghi lúc mở form. Nếu bản ghi đã có `version` khác, trả `409` và không lưu gì. Thiếu bước này, người lưu sau xóa mất thay đổi của người lưu trước mà không ai biết.
 
-- So sánh theo thời điểm, không so sánh chuỗi. Không gửi `seen_updated_at` thì bỏ qua bước kiểm tra. Giá trị không phải thời điểm trả `422`.
-- `updated_at` phải đổi mỗi khi có gì đó trên form đổi, kể cả phần nằm ở bảng khác, như quyền của vai trò hay vai trò của tài khoản.
-- `updated_at` không được đổi khi người dùng chỉ đăng nhập. Nếu không, form đang mở của quản trị viên bị từ chối vô cớ.
-- Kiểm tra quyền trước, rồi mới so sánh.
+- `version` là mã băm của **mọi trường form sửa được**, kể cả phần nằm ở bảng khác: vai trò của tài khoản, quyền của vai trò. Sắp xếp các danh sách đó trước khi băm. Giao diện không đọc nội dung của `version`, chỉ gửi lại.
+- Đừng dùng `updated_at` thay cho `version`. Lưu ở bảng nối không làm nó đổi, dữ liệu cũ có thể để trống, và nó đổi cả khi người dùng chỉ đăng nhập.
+- Không đưa mật khẩu vào mã băm: form để trống ô này thì mật khẩu giữ nguyên, nên không ghi đè gì.
+- So sánh **trong transaction, sau khi khóa dòng** của bản ghi. So sánh trước khi khóa thì hai lần lưu cùng lúc đều qua được.
+- Không gửi `version` thì bỏ qua bước này. Khi tạo mới cũng bỏ qua.
 
 ## Quyền
 

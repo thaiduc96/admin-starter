@@ -29,8 +29,6 @@ const EMAIL = process.env.API_EMAIL ?? 'admin@example.test'
 const PASSWORD = process.env.API_PASSWORD ?? 'password'
 const TRANSFER_TIMEOUT_MS = 60_000
 const POLL_MS = 100
-/** When nobody can have seen a record of this run. */
-const LONG_AGO = '2020-01-01T00:00:00Z'
 
 const run = Date.now().toString(36)
 const PNG = Uint8Array.from(
@@ -356,21 +354,34 @@ describe('a signed-in administrator', () => {
     await call('DELETE', `/roles/${role.id}`, 204, roleUrl)
   })
 
-  it.each<[string, object]>([
-    ['/products', product({ sku: `CT-${run}-seen` })],
-    ['/users', account({ email: `${run}-seen@example.test` })],
-    ['/roles', { name: `Role ${run} seen`, description: null, permissions: ['products.view'] }],
-  ])('refuses an edit in %s once the record has changed', async (area, body) => {
-    const { data: record } = await call<{ data: { id: string; updated_at: string } }>('POST', area, 201, {
-      body,
-    })
-    const template = `${area}/{id}`
-    const update = (seen_updated_at: string, status: number) =>
-      call('PUT', `${area}/${record.id}`, status, { template, body: { ...body, seen_updated_at } })
-    await update(LONG_AGO, 409)
-    await update('yesterday', 422)
-    await update(record.updated_at, 200)
-    await call('DELETE', `${area}/${record.id}`, 204, { template })
+  /** The change is in another table where there is one: a version made of the record's own row misses it. */
+  it.each<[string, object, (roleId: string) => object]>([
+    ['/products', product({ sku: `CT-${run}-seen` }), () => ({ stock: 7 })],
+    ['/users', account({ email: `${run}-seen@example.test` }), (roleId) => ({ role_ids: [roleId] })],
+    [
+      '/roles',
+      { name: `Role ${run} seen`, description: null, permissions: ['products.view'] },
+      () => ({ permissions: ['products.view', 'products.create'] }),
+    ],
+  ])('refuses an edit in %s once the record has changed', async (area, body, change) => {
+    interface Saved {
+      data: { id: string; version: string }
+    }
+    const { data: roles } = await call<{ data: Role[] }>('GET', '/roles', 200)
+    const changed = { ...body, ...change(roles[0]?.id ?? '') }
+    const { data: created } = await call<Saved>('POST', area, 201, { body: { ...body, version: 'ignored' } })
+    const at = { template: `${area}/{id}` }
+    const update = (values: object, version: string, status: number) =>
+      call<Saved>('PUT', `${area}/${created.id}`, status, { ...at, body: { ...values, version } })
+
+    await update(changed, 'another', 409)
+    const { data: first } = await update(changed, created.version, 200)
+    expect(first.version).not.toBe(created.version)
+    await update(body, created.version, 409)
+    // Saving the same once more changes nothing a form can edit.
+    const { data: second } = await update(changed, first.version, 200)
+    expect(second.version).toBe(first.version)
+    await call('DELETE', `${area}/${created.id}`, 204, at)
   })
 
   it('gives and takes only permissions it has itself', async () => {

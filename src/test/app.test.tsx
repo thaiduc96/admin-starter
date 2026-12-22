@@ -319,7 +319,7 @@ describe('an edit of a record that changed after its form was opened', () => {
     const name = await screen.findByRole('textbox', { name: label })
     await user.clear(name)
     await user.type(name, 'Của tôi')
-    Object.assign(record(), { name: 'Của người khác', updated_at: '2030-01-01T00:00:00Z' })
+    Object.assign(record(), { name: 'Của người khác' })
     // What signing in again does: it must not pass off the new version as the one the user saw.
     await act(() => queryClient.invalidateQueries())
     await user.click(screen.getByRole('button', { name: 'Lưu' }))

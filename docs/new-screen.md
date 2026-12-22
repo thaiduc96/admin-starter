@@ -67,7 +67,7 @@ Khi chạy `npm run dev`, mục "Thư viện giao diện" (`/ui-kit`) trong menu
 - `StatTile`, `ChartCard`, `RankedBars`, `downloadCsv`: bảng điều khiển và báo cáo
 - `StatusBadge`, `PageHeader`, `EmptyState`, `CopyButton`, `ExternalLink`
 
-Khi form sửa một bản ghi, đọc lại bản ghi từ máy chủ trước khi mở (`useStoredProduct`, dùng `READ_FOR_FORM`), vì danh sách trên màn hình có thể đã cũ. Khi lưu, gửi `updated_at` của bản ghi đó trong `seen_updated_at`, để backend từ chối nếu người khác vừa sửa (xem `useSaveProduct`).
+Khi form sửa một bản ghi, đọc lại bản ghi từ máy chủ trước khi mở (`useStoredProduct`, dùng `READ_FOR_FORM`), vì danh sách trên màn hình có thể đã cũ. Khi lưu, gửi lại `version` của bản ghi đó, để backend từ chối nếu người khác vừa sửa (xem `useSaveProduct`).
 
 Khi xóa bản ghi đang xem, đóng ngăn kéo, tải lại danh sách nhưng không tải lại chính bản ghi đó, rồi bỏ nó khỏi bộ nhớ đệm (xem `useRefresh` trong `src/features/products/api.ts`). Nếu không, trình duyệt hỏi lại một bản ghi đã mất và nhận `404`.
 

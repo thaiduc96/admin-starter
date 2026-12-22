@@ -40,7 +40,7 @@ export function useSaveRole(role: Role | undefined) {
   return useMutation({
     meta: { showsFieldErrors: true },
     mutationFn: (input: RoleInput) => {
-      const body = { ...input, seen_updated_at: role?.updated_at }
+      const body = { ...input, version: role?.version }
       return unwrap(
         role
           ? api.PUT('/roles/{id}', { params: { path: { id: role.id } }, body })

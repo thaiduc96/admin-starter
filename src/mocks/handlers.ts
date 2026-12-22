@@ -1,14 +1,6 @@
 import { delay, http, HttpResponse, type DefaultBodyType, type StrictRequest } from 'msw'
 import { config } from '@/app/config'
-import type {
-  ApiErrorBody,
-  Permission,
-  Product,
-  ProductInput,
-  RoleInput,
-  Transfer,
-  UserInput,
-} from '@/api/types'
+import type { ApiErrorBody, Permission, ProductInput, RoleInput, Transfer, UserInput } from '@/api/types'
 import {
   ALL_PERMISSIONS,
   currentUser,
@@ -20,9 +12,11 @@ import {
   PRODUCT_CATEGORIES,
   PRODUCT_STATUSES,
   toMe,
+  toProduct,
   toProductFields,
   toRole,
   toUser,
+  type MockProduct,
   type MockUser,
 } from './db'
 
@@ -169,9 +163,8 @@ function validateRole(input: RoleInput, id?: string): Fields {
 }
 
 /** The answer to an edit of a record that changed after its form was opened, or nothing. */
-function refusedStaleEdit(seen: string | undefined, updated_at: string) {
-  if (!seen || Date.parse(seen) === Date.parse(updated_at)) return undefined
-  if (Number.isNaN(Date.parse(seen))) return invalid({ seen_updated_at: ['Thời điểm không hợp lệ.'] })
+function refusedStaleEdit(seen: string | undefined, record: { version: string }) {
+  if (!seen || seen === record.version) return undefined
   return failure(
     'conflict',
     'Có người vừa thay đổi dữ liệu này sau khi bạn mở. Hãy đóng rồi mở lại để xem bản mới nhất trước khi sửa.',
@@ -202,7 +195,7 @@ const refusedRolesOf = (actor: MockUser, before: string[], after: string[]) =>
 const refusedAccount = (actor: MockUser, user: MockUser) =>
   refusedBeyond(actor, permissionsOf(user), 'Tài khoản này có nhiều quyền hơn bạn.')
 
-function changedFields(before: Product, after: Product) {
+function changedFields(before: MockProduct, after: MockProduct) {
   return (['sku', 'name', 'category', 'status', 'price', 'stock', 'description'] as const)
     .filter((field) => before[field] !== after[field])
     .map((field) => ({
@@ -261,7 +254,7 @@ function dataUrl(bytes: ArrayBuffer, type: string) {
 
 const REPORT_GROUPS = { category: PRODUCT_CATEGORIES, status: PRODUCT_STATUSES } as const
 
-function reportFigures(products: Product[]) {
+function reportFigures(products: MockProduct[]) {
   return {
     products: products.length,
     out_of_stock: products.filter((product) => product.stock === 0).length,
@@ -351,7 +344,6 @@ const auth = [
       if (input.name !== undefined) user.name = input.name.trim()
       if (input.accent_color !== undefined) user.accent_color = input.accent_color
       if (input.avatar_id !== undefined) user.avatar_url = avatar?.url ?? null
-      user.updated_at = new Date().toISOString()
       return HttpResponse.json({ data: toMe(user) })
     }),
   ),
@@ -387,7 +379,13 @@ const products = [
     url('/products'),
     guarded(['products.view'], ({ request }) => {
       const query = queryOf(request)
-      return paginate(filterProducts(query), query, ['sku', 'name', 'price', 'stock', 'created_at'])
+      return paginate(filterProducts(query).map(toProduct), query, [
+        'sku',
+        'name',
+        'price',
+        'stock',
+        'created_at',
+      ])
     }),
   ),
   http.post(
@@ -397,14 +395,19 @@ const products = [
       const fields = validateProduct(input)
       if (hasErrors(fields)) return invalid(fields)
       const now = new Date().toISOString()
-      const product: Product = { id: newId(), ...toProductFields(input), created_at: now, updated_at: now }
+      const product: MockProduct = {
+        id: newId(),
+        ...toProductFields(input),
+        created_at: now,
+        updated_at: now,
+      }
       db.products.unshift(product)
       logActivity({
         action: 'created',
         subject_type: 'product',
         subject_label: `${product.sku} · ${product.name}`,
       })
-      return HttpResponse.json({ data: product }, { status: 201 })
+      return HttpResponse.json({ data: toProduct(product) }, { status: 201 })
     }),
   ),
   http.post(
@@ -455,7 +458,7 @@ const products = [
     url('/products/:id'),
     guarded(['products.view'], ({ params }) => {
       const product = db.products.find(({ id }) => id === params.id)
-      return product ? HttpResponse.json({ data: product }) : failure('not_found')
+      return product ? HttpResponse.json({ data: toProduct(product) }) : failure('not_found')
     }),
   ),
   http.put(
@@ -467,9 +470,13 @@ const products = [
       const input = (await request.json()) as ProductInput
       const fields = validateProduct(input, before.id)
       if (hasErrors(fields)) return invalid(fields)
-      const refusal = refusedStaleEdit(input.seen_updated_at, before.updated_at)
+      const refusal = refusedStaleEdit(input.version, toProduct(before))
       if (refusal) return refusal
-      const after: Product = { ...before, ...toProductFields(input), updated_at: new Date().toISOString() }
+      const after: MockProduct = {
+        ...before,
+        ...toProductFields(input),
+        updated_at: new Date().toISOString(),
+      }
       db.products[index] = after
       logActivity({
         action: 'updated',
@@ -477,7 +484,7 @@ const products = [
         subject_label: `${after.sku} · ${after.name}`,
         changes: changedFields(before, after),
       })
-      return HttpResponse.json({ data: after })
+      return HttpResponse.json({ data: toProduct(after) })
     }),
   ),
   http.delete(
@@ -565,13 +572,17 @@ const administration = [
   http.post(
     url('/users'),
     guarded(['users.manage'], async ({ request, user: self }) => {
-      const { seen_updated_at: _seen, ...input } = (await request.json()) as UserInput
+      const { version: _version, ...input } = (await request.json()) as UserInput
       const fields = validateUser(input)
       if (hasErrors(fields)) return invalid(fields)
       const refusal = refusedRolesOf(self, [], input.role_ids)
       if (refusal) return refusal
-      const now = new Date().toISOString()
-      const user: MockUser = { id: newId(), ...input, last_login_at: null, created_at: now, updated_at: now }
+      const user: MockUser = {
+        id: newId(),
+        ...input,
+        last_login_at: null,
+        created_at: new Date().toISOString(),
+      }
       db.users.unshift(user)
       logActivity({ action: 'created', subject_type: 'user', subject_label: user.name })
       return HttpResponse.json({ data: toUser(user) }, { status: 201 })
@@ -589,20 +600,17 @@ const administration = [
     guarded(['users.manage'], async ({ request, params, user: self }) => {
       const user = db.users.find(({ id }) => id === params.id)
       if (!user) return failure('not_found')
-      const { seen_updated_at, ...input } = (await request.json()) as UserInput
+      const { version, ...input } = (await request.json()) as UserInput
       if (user.id === self.id && input.status === 'locked')
         return failure('conflict', 'Bạn không thể khóa tài khoản của chính mình.')
       const fields = validateUser(input, user.id)
       if (hasErrors(fields)) return invalid(fields)
       const refusal =
         refusedAccount(self, user) ??
-        refusedStaleEdit(seen_updated_at, user.updated_at) ??
+        refusedStaleEdit(version, toUser(user)) ??
         refusedRolesOf(self, user.role_ids, input.role_ids)
       if (refusal) return refusal
-      Object.assign(user, input, {
-        password: input.password || user.password,
-        updated_at: new Date().toISOString(),
-      })
+      Object.assign(user, input, { password: input.password || user.password })
       logActivity({ action: 'updated', subject_type: 'user', subject_label: user.name })
       return HttpResponse.json({ data: toUser(user) })
     }),
@@ -627,12 +635,12 @@ const administration = [
   http.post(
     url('/roles'),
     guarded(['roles.manage'], async ({ request, user }) => {
-      const { seen_updated_at: _seen, ...input } = (await request.json()) as RoleInput
+      const { version: _version, ...input } = (await request.json()) as RoleInput
       const fields = validateRole(input)
       if (hasErrors(fields)) return invalid(fields)
       const refusal = refusedRole(user, [], input.permissions)
       if (refusal) return refusal
-      const role = { id: newId(), is_system: false, ...input, updated_at: new Date().toISOString() }
+      const role = { id: newId(), is_system: false, ...input }
       db.roles.push(role)
       logActivity({ action: 'created', subject_type: 'role', subject_label: role.name })
       return HttpResponse.json({ data: toRole(role) }, { status: 201 })
@@ -644,14 +652,13 @@ const administration = [
       const role = db.roles.find(({ id }) => id === params.id)
       if (!role) return failure('not_found')
       if (role.is_system) return failure('conflict', 'Không sửa được vai trò mặc định.')
-      const { seen_updated_at, ...input } = (await request.json()) as RoleInput
+      const { version, ...input } = (await request.json()) as RoleInput
       const fields = validateRole(input, role.id)
       if (hasErrors(fields)) return invalid(fields)
       const refusal =
-        refusedStaleEdit(seen_updated_at, role.updated_at) ??
-        refusedRole(user, role.permissions, input.permissions)
+        refusedStaleEdit(version, toRole(role)) ?? refusedRole(user, role.permissions, input.permissions)
       if (refusal) return refusal
-      Object.assign(role, input, { updated_at: new Date().toISOString() })
+      Object.assign(role, input)
       logActivity({ action: 'updated', subject_type: 'role', subject_label: role.name })
       return HttpResponse.json({ data: toRole(role) })
     }),
