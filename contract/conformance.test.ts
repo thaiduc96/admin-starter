@@ -298,9 +298,11 @@ describe('a signed-in administrator', () => {
   )
 
   it('exports products by id, but not an empty choice of them', async () => {
-    const { data } = await call<{ data: Product[] }>('GET', '/products?per_page=1', 200)
-    await call('POST', '/products/export', 202, { body: { ids: data.map(({ id }) => id) } })
+    const body = product({ sku: `CT-${run}-3` })
+    const { data: chosen } = await call<{ data: Product }>('POST', '/products', 201, { body })
+    await call('POST', '/products/export', 202, { body: { ids: [chosen.id] } })
     await call('POST', '/products/export', 422, { body: { ids: [] } })
+    await call('DELETE', `/products/${chosen.id}`, 204, { template: '/products/{id}' })
   })
 
   it('accepts a spreadsheet to import and refuses another file', async () => {
