@@ -165,6 +165,30 @@ Laravel đổi một số exception trước khi gọi hàm này: `Authorization
 | `HttpExceptionInterface` khác, ví dụ `abort(409)` | `getStatusCode()` | Theo HTTP như trên, 405 là `not_found`, còn lại `server_error` |
 | Còn lại                                           | 500               | `server_error`                                                 |
 
+## Từ chối khi bản ghi đã bị người khác sửa
+
+Giao diện gửi `seen_updated_at` khi sửa (xem [backend-guide.md](backend-guide.md)). Gọi hàm này sau khi kiểm tra quyền và dữ liệu, trước khi lưu:
+
+```php
+final class StaleEdit
+{
+    public static function refuse(Request $request, Model $record): void
+    {
+        $seen = $request->validate(['seen_updated_at' => ['sometimes', 'date']])['seen_updated_at'] ?? null;
+
+        abort_if(
+            $seen !== null && Carbon::parse($seen)->getTimestamp() !== $record->updated_at?->getTimestamp(),
+            409,
+            __('Có người vừa thay đổi dữ liệu này sau khi bạn mở.'),
+        );
+    }
+}
+```
+
+- So sánh theo giây, vì cột `timestamps()` của Laravel chỉ lưu đến giây. Hai lần lưu trong cùng một giây vì vậy không phân biệt được.
+- Quyền và vai trò nằm ở bảng nối, nên lưu chúng không đổi `updated_at`. Gọi thêm `$role->touch()` hoặc `$user->touch()` sau `sync()`.
+- Ghi `last_login_at` thì ngược lại, không được đổi `updated_at`: `User::withoutTimestamps(fn () => $user->forceFill(['last_login_at' => now()])->save())`.
+
 ## Những chỗ dễ sai
 
 - **Id là chuỗi.** Ép kiểu trong resource: `'id' => (string) $this->id`.

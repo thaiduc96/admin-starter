@@ -12,6 +12,7 @@ Phần lớn ngôn ngữ có công cụ sinh code từ OpenAPI: `oapi-codegen` (
 - Đăng nhập xong, backend đặt cookie phiên `HttpOnly; Secure; SameSite=Lax`. Tên cookie tùy backend. Không trả token cho JavaScript.
 - Cấp mã phiên mới khi đăng nhập, hủy phiên phía máy chủ khi đăng xuất.
 - Khi tài khoản bị khóa hoặc bị xóa, các phiên đang mở của tài khoản đó phải hết hiệu lực.
+- Khi phiên đã hết, mọi endpoint cần đăng nhập trả `401`, không chuyển hướng. Giao diện giữ nguyên trang và hiện hộp đăng nhập phía trên, nên người dùng không mất những gì đang nhập. Người khác đăng nhập vào hộp đó thì giao diện bỏ hết dữ liệu của người trước.
 - Giới hạn số lần đăng nhập sai và trả `429`.
 - `/auth/config` cho trang đăng nhập biết cần hiện cách đăng nhập nào.
 
@@ -68,19 +69,28 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 }
 ```
 
-| HTTP | `code`              | Khi nào                                                                  |
-| ---- | ------------------- | ------------------------------------------------------------------------ |
-| 401  | `unauthenticated`   | Chưa đăng nhập hoặc hết phiên. Giao diện tự về trang đăng nhập           |
-| 403  | `forbidden`         | Không có quyền, hoặc thiếu header CSRF                                   |
-| 404  | `not_found`         | Không có bản ghi                                                         |
-| 409  | `conflict`          | Trạng thái hiện tại không cho phép, ví dụ xóa vai trò đang có người dùng |
-| 422  | `validation_failed` | Dữ liệu gửi lên sai                                                      |
-| 429  | `too_many_requests` | Thử quá nhiều lần                                                        |
-| 500  | `server_error`      | Lỗi máy chủ. Không trả chi tiết kỹ thuật                                 |
+| HTTP | `code`              | Khi nào                                                                                                      |
+| ---- | ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| 401  | `unauthenticated`   | Chưa đăng nhập hoặc hết phiên                                                                                |
+| 403  | `forbidden`         | Không có quyền, hoặc thiếu header CSRF                                                                       |
+| 404  | `not_found`         | Không có bản ghi                                                                                             |
+| 409  | `conflict`          | Trạng thái hiện tại không cho phép, ví dụ xóa vai trò đang có người dùng, hoặc bản ghi vừa bị người khác sửa |
+| 422  | `validation_failed` | Dữ liệu gửi lên sai                                                                                          |
+| 429  | `too_many_requests` | Thử quá nhiều lần                                                                                            |
+| 500  | `server_error`      | Lỗi máy chủ. Không trả chi tiết kỹ thuật                                                                     |
 
 - `message` và `fields` hiện thẳng cho người dùng, nên viết theo ngôn ngữ trong `Accept-Language` (`vi` hoặc `en`).
 - Khóa trong `fields` trùng tên trường đã gửi, để giao diện đặt lỗi đúng ô nhập.
 - Trả mọi trường sai trong một lần.
+
+## Hai người cùng sửa một bản ghi
+
+Khi sửa, giao diện gửi kèm `seen_updated_at`: giá trị `updated_at` của bản ghi lúc mở form. Nếu bản ghi đã đổi từ lúc đó, trả `409` và không lưu gì. Thiếu bước này, người lưu sau xóa mất thay đổi của người lưu trước mà không ai biết.
+
+- So sánh theo thời điểm, không so sánh chuỗi. Không gửi `seen_updated_at` thì bỏ qua bước kiểm tra. Giá trị không phải thời điểm trả `422`.
+- `updated_at` phải đổi mỗi khi có gì đó trên form đổi, kể cả phần nằm ở bảng khác, như quyền của vai trò hay vai trò của tài khoản.
+- `updated_at` không được đổi khi người dùng chỉ đăng nhập. Nếu không, form đang mở của quản trị viên bị từ chối vô cớ.
+- Kiểm tra quyền trước, rồi mới so sánh.
 
 ## Quyền
 
@@ -89,6 +99,8 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 - `GET /auth/me` trả danh sách quyền để giao diện ẩn nút. **Backend vẫn phải tự kiểm tra quyền ở mọi endpoint**, vì ẩn nút không ngăn được ai.
 - Vai trò `is_system` không sửa, không xóa được (`409`).
 - Không ai tự khóa hoặc tự xóa được chính mình (`409`).
+- Không ai thêm vào vai trò, hoặc gỡ khỏi vai trò, một quyền mà chính họ không có (`409`).
+- Không ai gán một vai trò có quyền mà họ không có, hoặc sửa, xóa một tài khoản có nhiều quyền hơn họ (`409`). Thiếu hai điều này, quyền "quản lý người dùng" đồng nghĩa với toàn quyền.
 
 ## Báo cáo
 
