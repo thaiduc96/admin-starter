@@ -30,7 +30,8 @@ export const queryClient = new QueryClient({
       if (isSignedOut(error)) {
         // The sign-in dialog says what happened, unless the user has signed in again in the meantime.
         void endSession(queryClient).then((isOver) => {
-          if (!isOver && !mutation.meta?.showsOwnError) toast.error(i18n.t('auth.refusedLate'))
+          // Also with `showsOwnError`: a caller leaves a 401 to the dialog, which does not come here.
+          if (!isOver) toast.error(i18n.t('auth.refusedLate'))
         })
         return
       }
