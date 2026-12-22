@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime, formatNumber } from '@/lib/format'
+import { useReturnFocus } from '@/lib/return-focus'
 import { useDownload } from '@/lib/use-download'
 import { TRANSFER_STATUSES, TRANSFER_TYPES, type TransferSearch } from './search'
 
@@ -94,9 +95,10 @@ const transferColumns = (t: TFunction, showErrors: (transfer: Transfer) => void)
 
 function RowErrorsDialog({ transfer, onClose }: { transfer: Transfer; onClose: () => void }) {
   const { t } = useTranslation()
+  const returnFocus = useReturnFocus()
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent {...returnFocus}>
         <DialogHeader>
           <DialogTitle>{t('transfers.errorsTitle')}</DialogTitle>
           <DialogDescription>{transfer.file_name}</DialogDescription>

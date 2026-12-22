@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { checkSheet, SHEET_ACCEPT } from '@/lib/file-checks'
+import { useReturnFocus } from '@/lib/return-focus'
 import { useImportProducts } from './api'
 
 /** A button for a toast. Not a <Link>: toasts are drawn outside the router. */
@@ -30,6 +31,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File>()
   const importProducts = useImportProducts()
   const viewTransfers = useViewTransfers()
+  const returnFocus = useReturnFocus()
   const { error } = importProducts
   const problem = file && checkSheet(file, t)
   const refusal = error instanceof ApiError ? (error.fields.file?.join(' ') ?? error.message) : error?.message
@@ -44,7 +46,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent {...returnFocus}>
         <DialogHeader>
           <DialogTitle>{t('products.importTitle')}</DialogTitle>
           <DialogDescription>{t('products.importBody')}</DialogDescription>

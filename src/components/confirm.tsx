@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { useReturnFocus } from '@/lib/return-focus'
 
 interface Question {
   title: string
@@ -55,6 +56,7 @@ export function useConfirm() {
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
+  const returnFocus = useReturnFocus()
   const [question, setQuestion] = useState<Question | null>(null)
   const [isOpen, setIsOpen] = useState(false)
   const answer = useRef<(confirmed: boolean) => void>(undefined)
@@ -80,7 +82,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     <ConfirmContext value={context}>
       {children}
       <AlertDialog open={isOpen} onOpenChange={(open) => !open && close(false)}>
-        <AlertDialogContent>
+        <AlertDialogContent {...returnFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>{question?.title}</AlertDialogTitle>
             <AlertDialogDescription>{question?.body}</AlertDialogDescription>
