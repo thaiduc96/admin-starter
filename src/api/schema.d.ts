@@ -252,7 +252,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Export the filtered products in the background
+         * Export products in the background, the filtered ones or a few by id
          * @description Permission: products.export
          */
         post: operations["exportProducts"];
@@ -693,6 +693,7 @@ export interface components {
             id: string;
             name: string;
             email: string;
+            avatar_url: string | null;
             status: components["schemas"]["UserStatus"];
             roles: components["schemas"]["RoleRef"][];
             /** Format: date-time */
@@ -1036,6 +1037,8 @@ export interface operations {
                 q?: components["parameters"]["Search"];
                 status?: components["schemas"]["ProductStatus"];
                 category?: components["schemas"]["ProductCategory"];
+                /** @description true keeps only the products with a stock of 0 */
+                out_of_stock?: boolean;
                 created_from?: components["parameters"]["CreatedFrom"];
                 /** @description Inclusive */
                 created_to?: components["parameters"]["CreatedTo"];
@@ -1198,10 +1201,13 @@ export interface operations {
                     q?: string;
                     status?: components["schemas"]["ProductStatus"];
                     category?: components["schemas"]["ProductCategory"];
+                    out_of_stock?: boolean;
                     /** Format: date */
                     created_from?: string;
                     /** Format: date */
                     created_to?: string;
+                    /** @description Only these products; the filters are then ignored */
+                    ids?: string[];
                 };
             };
         };
@@ -1500,6 +1506,8 @@ export interface operations {
                 /** @description Free text */
                 q?: components["parameters"]["Search"];
                 action?: components["schemas"]["ActivityAction"];
+                /** @description What this account did */
+                user_id?: string;
                 created_from?: components["parameters"]["CreatedFrom"];
                 /** @description Inclusive */
                 created_to?: components["parameters"]["CreatedTo"];

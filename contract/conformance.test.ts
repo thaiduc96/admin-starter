@@ -1,11 +1,10 @@
-import { File as NodeFile } from 'node:buffer'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { Ajv2020 } from 'ajv/dist/2020'
 import addFormats from 'ajv-formats'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import type { Me, Product, ProductInput, Role, Transfer, User } from '@/api/types'
+import type { Activity, Me, Product, ProductInput, Role, Transfer, User } from '@/api/types'
 
 /**
  * Checks a backend against contract/openapi.yaml and the rules of docs/backend-guide.md.
@@ -71,7 +70,7 @@ async function call<T>(
   status: number,
   { template, body, headers }: Options = {},
 ): Promise<T> {
-  const upload = body instanceof FileUpload ? body : undefined
+  const isForm = body instanceof FormData
   const response = await fetch(`${API_URL}${url}`, {
     method,
     redirect: 'manual',
@@ -79,10 +78,11 @@ async function call<T>(
       Accept: 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
       ...(cookies.size > 0 && { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') }),
-      ...(body !== undefined && { 'Content-Type': upload?.contentType ?? 'application/json' }),
+      // The type of a form also names its boundary, which only fetch knows.
+      ...(body !== undefined && !isForm && { 'Content-Type': 'application/json' }),
       ...headers,
     },
-    body: upload?.bytes ?? (body === undefined ? undefined : JSON.stringify(body)),
+    body: isForm || body === undefined ? body : JSON.stringify(body),
   })
   rememberCookies(response)
   const text = await response.text()
@@ -114,20 +114,10 @@ const product = (values: Partial<ProductInput> = {}): ProductInput => ({
   ...values,
 })
 
-// Node parses a multipart body with this class; jsdom has put its own in the way.
-globalThis.File = NodeFile as typeof File
-
-/** Multipart by hand: the FormData of jsdom cannot be sent by Node's fetch. */
-class FileUpload {
-  readonly contentType = 'multipart/form-data; boundary=conformance'
-  readonly bytes: Uint8Array<ArrayBuffer>
-
-  constructor(content: string | Uint8Array, name: string, type: string) {
-    const head = `--conformance\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`
-    this.bytes = new Uint8Array(
-      Buffer.concat([Buffer.from(head), Buffer.from(content), Buffer.from('\r\n--conformance--\r\n')]),
-    )
-  }
+function upload(content: string | Uint8Array<ArrayBuffer>, name: string, type: string) {
+  const form = new FormData()
+  form.set('file', new File([content], name, { type }))
+  return form
 }
 
 describe('a guest', () => {
@@ -211,7 +201,7 @@ describe('a signed-in administrator', () => {
     const template = '/products/{id}'
     const { data: created } = await call<{ data: Product }>('POST', '/products', 201, { body: product() })
     const { data: other } = await call<{ data: Product }>('POST', '/products', 201, {
-      body: product({ sku: `CT-${run}-2`, price: 2000 }),
+      body: product({ sku: `CT-${run}-2`, price: 2000, stock: 0 }),
     })
     const url = `/products/${created.id}`
 
@@ -222,6 +212,8 @@ describe('a signed-in administrator', () => {
     expect(found.data.map(({ id }) => id)).toEqual([other.id, created.id])
     const active = await call<{ data: Product[] }>('GET', `/products?q=${run}&status=active`, 200)
     expect(active.data).toEqual([])
+    const outOfStock = await call<{ data: Product[] }>('GET', `/products?q=${run}&out_of_stock=true`, 200)
+    expect(outOfStock.data.map(({ id }) => id)).toEqual([other.id])
     await call('GET', '/products?sort=no_such_field', 200)
 
     const { data: changed } = await call<{ data: Product }>('PUT', url, 200, {
@@ -239,6 +231,11 @@ describe('a signed-in administrator', () => {
     expect(removed.deleted).toBe(1)
   })
 
+  it('lists what one account did', async () => {
+    const { data } = await call<{ data: Activity[] }>('GET', `/activity?user_id=${me.id}`, 200)
+    expect(new Set(data.map(({ user }) => user?.id))).toEqual(new Set([me.id]))
+  })
+
   it('names every wrong field of a product', async () => {
     const { error } = await call<{ error: { fields: object } }>('POST', '/products', 422, {
       body: product({ sku: '', name: '', price: -1 }),
@@ -247,8 +244,8 @@ describe('a signed-in administrator', () => {
   })
 
   it('stores an image and refuses another file', async () => {
-    await call('POST', '/files', 201, { body: new FileUpload(PNG, 'dot.png', 'image/png') })
-    await call('POST', '/files', 422, { body: new FileUpload('text', 'note.txt', 'text/plain') })
+    await call('POST', '/files', 201, { body: upload(PNG, 'dot.png', 'image/png') })
+    await call('POST', '/files', 422, { body: upload('text', 'note.txt', 'text/plain') })
   })
 
   it(
@@ -275,12 +272,18 @@ describe('a signed-in administrator', () => {
     },
   )
 
+  it('exports products by id, but not an empty choice of them', async () => {
+    const { data } = await call<{ data: Product[] }>('GET', '/products?per_page=1', 200)
+    await call('POST', '/products/export', 202, { body: { ids: data.map(({ id }) => id) } })
+    await call('POST', '/products/export', 422, { body: { ids: [] } })
+  })
+
   it('accepts a spreadsheet to import and refuses another file', async () => {
     await call('POST', '/products/import', 202, {
-      body: new FileUpload('sku,name,category,status,price,stock\n', 'products.csv', 'text/csv'),
+      body: upload('sku,name,category,status,price,stock\n', 'products.csv', 'text/csv'),
     })
     const { error } = await call<{ error: { fields: object } }>('POST', '/products/import', 422, {
-      body: new FileUpload('text', 'note.txt', 'text/plain'),
+      body: upload('text', 'note.txt', 'text/plain'),
     })
     expect(error.fields).toHaveProperty('file')
   })

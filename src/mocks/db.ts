@@ -13,7 +13,7 @@ import type {
   User,
 } from '@/api/types'
 
-export type MockUser = Omit<User, 'roles'> & {
+export type MockUser = Omit<User, 'roles' | 'avatar_url'> & {
   password: string | null
   role_ids: string[]
   accent_color?: string | null
@@ -317,11 +317,11 @@ export function toUser({
   password: _password,
   role_ids: _roleIds,
   accent_color: _accentColor,
-  avatar_url: _avatarUrl,
+  avatar_url = null,
   ...user
 }: MockUser): User {
   const owner = db.users.find((candidate) => candidate.id === user.id)
-  return { ...user, roles: owner ? rolesOf(owner).map(({ id, name }) => ({ id, name })) : [] }
+  return { ...user, avatar_url, roles: owner ? rolesOf(owner).map(({ id, name }) => ({ id, name })) : [] }
 }
 
 export const toRole = (role: MockRole): Role => ({

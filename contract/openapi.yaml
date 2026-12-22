@@ -150,6 +150,10 @@ paths:
         - $ref: '#/components/parameters/Search'
         - { name: status, in: query, schema: { $ref: '#/components/schemas/ProductStatus' } }
         - { name: category, in: query, schema: { $ref: '#/components/schemas/ProductCategory' } }
+        - name: out_of_stock
+          in: query
+          description: true keeps only the products with a stock of 0
+          schema: { type: boolean }
         - $ref: '#/components/parameters/CreatedFrom'
         - $ref: '#/components/parameters/CreatedTo'
       responses:
@@ -248,7 +252,7 @@ paths:
     post:
       tags: [Products]
       operationId: exportProducts
-      summary: Export the filtered products in the background
+      summary: Export products in the background, the filtered ones or a few by id
       description: 'Permission: products.export'
       requestBody:
         required: true
@@ -260,8 +264,15 @@ paths:
                 q: { type: string }
                 status: { $ref: '#/components/schemas/ProductStatus' }
                 category: { $ref: '#/components/schemas/ProductCategory' }
+                out_of_stock: { type: boolean }
                 created_from: { type: string, format: date }
                 created_to: { type: string, format: date }
+                ids:
+                  type: array
+                  description: Only these products; the filters are then ignored
+                  minItems: 1
+                  maxItems: 100
+                  items: { type: string }
       responses:
         '202': { $ref: '#/components/responses/Transfer' }
         default: { $ref: '#/components/responses/Error' }
@@ -463,6 +474,7 @@ paths:
         - $ref: '#/components/parameters/Sort'
         - $ref: '#/components/parameters/Search'
         - { name: action, in: query, schema: { $ref: '#/components/schemas/ActivityAction' } }
+        - { name: user_id, in: query, description: What this account did, schema: { type: string } }
         - $ref: '#/components/parameters/CreatedFrom'
         - $ref: '#/components/parameters/CreatedTo'
       responses:
@@ -792,11 +804,12 @@ components:
     UserStatus: { type: string, enum: [active, locked] }
     User:
       type: object
-      required: [id, name, email, status, roles, last_login_at, created_at]
+      required: [id, name, email, avatar_url, status, roles, last_login_at, created_at]
       properties:
         id: { type: string }
         name: { type: string }
         email: { type: string }
+        avatar_url: { type: [string, 'null'] }
         status: { $ref: '#/components/schemas/UserStatus' }
         roles: { type: array, items: { $ref: '#/components/schemas/RoleRef' } }
         last_login_at: { type: [string, 'null'], format: date-time }

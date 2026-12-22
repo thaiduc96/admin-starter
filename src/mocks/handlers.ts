@@ -29,8 +29,11 @@ import {
 /** A working backend in the browser. It follows docs/backend-guide.md, so it doubles as a reference. */
 
 const url = (path: string) => `${window.location.origin}${config.apiUrl}${path}`
+const IDS_AT_ONCE = 100
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const LATENCY_MS = import.meta.env.MODE === 'test' ? 0 : 250
+/** A period of the API is made of days in Vietnam. */
+const VIETNAM_OFFSET = '+07:00'
 const TRANSFER_MS = import.meta.env.MODE === 'test' ? 20 : 2500
 
 type Fields = Record<string, string[]>
@@ -92,8 +95,8 @@ function inPeriod(iso: string, query: URLSearchParams) {
   const to = query.get('created_to')
   const time = new Date(iso).getTime()
   return (
-    (!from || time >= new Date(`${from}T00:00:00`).getTime()) &&
-    (!to || time <= new Date(`${to}T23:59:59.999`).getTime())
+    (!from || time >= new Date(`${from}T00:00:00${VIETNAM_OFFSET}`).getTime()) &&
+    (!to || time <= new Date(`${to}T23:59:59.999${VIETNAM_OFFSET}`).getTime())
   )
 }
 
@@ -127,6 +130,7 @@ function filterProducts(query: URLSearchParams) {
       matches(query.get('q'), product.sku, product.name) &&
       (!query.get('status') || product.status === query.get('status')) &&
       (!query.get('category') || product.category === query.get('category')) &&
+      (query.get('out_of_stock') !== 'true' || product.stock === 0) &&
       inPeriod(product.created_at, query),
   )
 }
@@ -245,7 +249,7 @@ function productReport(group_by: keyof typeof REPORT_GROUPS, query: URLSearchPar
 }
 
 function dashboardFigures() {
-  const dayOf = (iso: string) => new Date(iso).toLocaleDateString('sv')
+  const dayOf = (iso: string) => new Date(iso).toLocaleDateString('sv', { timeZone: 'Asia/Ho_Chi_Minh' })
   const days = Array.from({ length: 30 }, (_, index) =>
     dayOf(new Date(Date.now() - (29 - index) * 86_400_000).toISOString()),
   )
@@ -372,6 +376,8 @@ const products = [
     url('/products/bulk-delete'),
     guarded(['products.delete'], async ({ request }) => {
       const { ids } = (await request.json()) as { ids: string[] }
+      if (ids.length === 0 || ids.length > IDS_AT_ONCE)
+        return invalid({ ids: ['Chọn từ 1 đến 100 sản phẩm.'] })
       const removed = db.products.filter((product) => ids.includes(product.id))
       db.products = db.products.filter((product) => !ids.includes(product.id))
       removed.forEach((product) =>
@@ -397,12 +403,16 @@ const products = [
   http.post(
     url('/products/export'),
     guarded(['products.export'], async ({ request, user }) => {
-      const filters = (await request.json()) as Record<string, string>
+      const { ids, ...filters } = (await request.json()) as { ids?: string[] } & Record<string, string>
+      if (ids && (ids.length === 0 || ids.length > IDS_AT_ONCE))
+        return invalid({ ids: ['Chọn từ 1 đến 100 sản phẩm.'] })
       logActivity({ action: 'exported', subject_type: 'product', subject_label: 'san-pham.csv' })
       return startTransfer(user, {
         type: 'export',
         file_name: 'san-pham.csv',
-        total: filterProducts(new URLSearchParams(filters)).length,
+        total: ids
+          ? db.products.filter(({ id }) => ids.includes(id)).length
+          : filterProducts(new URLSearchParams(filters)).length,
       })
     }),
   ),
@@ -494,7 +504,7 @@ const transfers = [
       return new HttpResponse(`\uFEFFsku,name,category,status,price,stock\n${lines.join('\n')}`, {
         headers: {
           'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${encodeURIComponent(transfer.file_name)}"`,
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(transfer.file_name)}`,
         },
       })
     }),
@@ -616,6 +626,7 @@ const administration = [
         (entry) =>
           matches(query.get('q'), entry.subject_label, entry.user?.name ?? '') &&
           (!query.get('action') || entry.action === query.get('action')) &&
+          (!query.get('user_id') || entry.user?.id === query.get('user_id')) &&
           inPeriod(entry.created_at, query),
       )
       return paginate(rows, query, ['created_at'])
