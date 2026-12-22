@@ -20,10 +20,13 @@ function withoutMockWorker(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, '')
+  const basePath = env.VITE_BASE_PATH || '/'
+  const backend = env.API_PROXY_TARGET && { target: env.API_PROXY_TARGET }
 
   return {
-    // The folder the app is served from, e.g. /quan-tri/ when a backend hosts it below its own site.
-    base: env.VITE_BASE_PATH || '/',
+    // Where the built files are. The address of the app is <meta name="base-path"> in index.html, so a
+    // backend may keep the files in one folder and serve the app at another: see docs/laravel.md.
+    base: basePath,
     plugins: [react(), tailwindcss(), env.VITE_API_MOCK !== 'true' && withoutMockWorker()],
     resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
     build: {
@@ -42,7 +45,8 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       // Same origin as the app in development, so the session cookie works without CORS.
-      proxy: env.API_PROXY_TARGET ? { '/api': { target: env.API_PROXY_TARGET } } : undefined,
+      // The API is at the root of the host or below the folder of the app, as VITE_API_URL says.
+      proxy: backend ? { '/api': backend, [`${basePath}api`]: backend } : undefined,
     },
     test: {
       environment: 'jsdom',

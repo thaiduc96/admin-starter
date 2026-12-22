@@ -4,6 +4,7 @@ import '@/app/i18n'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from '@/app/app'
+import { reloadAfterNewRelease } from '@/app/new-release'
 import { createAppRouter } from '@/app/router'
 
 async function start() {
@@ -14,9 +15,11 @@ async function start() {
   }
   const root = document.getElementById('root')
   if (!root) throw new Error('index.html has no #root')
+  const router = createAppRouter()
+  reloadAfterNewRelease(router)
   createRoot(root).render(
     <StrictMode>
-      <App router={createAppRouter()} />
+      <App router={router} />
     </StrictMode>,
   )
 }
