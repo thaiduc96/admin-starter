@@ -11,6 +11,9 @@ export interface ProductFilters {
   created_to?: string
 }
 
+/** The most ids the contract takes in one bulk delete. */
+const DELETE_AT_ONCE = 100
+
 const PRODUCTS_KEY = ['products']
 export const TRANSFERS_KEY = ['transfers']
 
@@ -46,6 +49,7 @@ function useRefresh() {
 export function useSaveProduct(id: string | undefined) {
   const refresh = useRefresh()
   return useMutation({
+    meta: { showsFieldErrors: true },
     mutationFn: (body: ProductInput) =>
       unwrap(
         id === undefined
@@ -56,11 +60,21 @@ export function useSaveProduct(id: string | undefined) {
   })
 }
 
-export function useDeleteProducts() {
+/** `onDeleted` hears of each batch, so a failure halfway does not leave deleted products selected. */
+export function useDeleteProducts(onDeleted: (ids: string[]) => void) {
   const refresh = useRefresh()
   return useMutation({
-    mutationFn: (ids: string[]) => unwrap(api.POST('/products/bulk-delete', { body: { ids } })),
-    onSuccess: refresh,
+    mutationFn: async (ids: string[]) => {
+      let deleted = 0
+      for (let start = 0; start < ids.length; start += DELETE_AT_ONCE) {
+        const batch = ids.slice(start, start + DELETE_AT_ONCE)
+        deleted += (await unwrap(api.POST('/products/bulk-delete', { body: { ids: batch } }))).deleted
+        onDeleted(batch)
+      }
+      return { deleted }
+    },
+    // Also after a failure: the batches before it are gone.
+    onSettled: refresh,
   })
 }
 

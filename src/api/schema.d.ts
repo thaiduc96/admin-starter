@@ -128,6 +128,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Products and stock, grouped by category or by status
+         * @description Permission: reports.view. Counts the products created in the period; without a period, all of them.
+         */
+        get: operations["getProductReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/products": {
         parameters: {
             query?: never;
@@ -271,7 +291,7 @@ export interface paths {
         };
         /**
          * Imports and exports, newest first
-         * @description Permission: transfers.view
+         * @description Permission: transfers.view. Sortable: created_at.
          */
         get: operations["listTransfers"];
         put?: never;
@@ -337,10 +357,14 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * One account
+         * @description Permission: users.view
+         */
+        get: operations["getUser"];
         /**
          * Update an account
-         * @description Permission: users.manage. An empty password keeps the current one. Nobody can lock their own account (409).
+         * @description Permission: users.manage. A null password keeps the current one. Nobody can lock their own account (409).
          */
         put: operations["updateUser"];
         post?: never;
@@ -413,9 +437,31 @@ export interface paths {
         };
         /**
          * The activity log, newest first
-         * @description Permission: activity.view
+         * @description Permission: activity.view. Sortable: created_at.
          */
         get: operations["listActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/activity/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One entry of the log
+         * @description Permission: activity.view
+         */
+        get: operations["getActivity"];
         put?: never;
         post?: never;
         delete?: never;
@@ -431,10 +477,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The latest 20 notifications of the signed-in account */
+        /** The notifications of the signed-in account, newest first */
         get: operations["listNotifications"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one notification as read */
+        post: operations["readNotification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -495,6 +560,8 @@ export interface components {
         ProfileInput: {
             name?: string;
             accent_color?: components["schemas"]["AccentColor"];
+            /** @description The id of an uploaded image (POST /files); null removes the picture */
+            avatar_id?: string | null;
         };
         /** @description The main colour the user picked for the interface; null for the default of the app */
         AccentColor: string | null;
@@ -503,7 +570,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "products.view" | "products.create" | "products.update" | "products.delete" | "products.import" | "products.export" | "transfers.view" | "users.view" | "users.manage" | "roles.view" | "roles.manage" | "activity.view";
+        Permission: "products.view" | "products.create" | "products.update" | "products.delete" | "products.import" | "products.export" | "reports.view" | "transfers.view" | "users.view" | "users.manage" | "roles.view" | "roles.manage" | "activity.view";
         Me: {
             id: string;
             name: string;
@@ -530,6 +597,28 @@ export interface components {
                 category: components["schemas"]["ProductCategory"];
                 count: number;
             }[];
+        };
+        /**
+         * @default category
+         * @enum {string}
+         */
+        ProductReportGroup: "category" | "status";
+        ProductReportFigures: {
+            products: number;
+            /** @description Products with a stock of 0 */
+            out_of_stock: number;
+            /** @description Units in stock */
+            stock: number;
+            /** @description Price times stock, in dong */
+            stock_value: number;
+        };
+        ProductReport: {
+            group_by: components["schemas"]["ProductReportGroup"];
+            rows: (components["schemas"]["ProductReportFigures"] & {
+                /** @description A ProductCategory or a ProductStatus, whichever group_by names */
+                group: string;
+            })[];
+            totals: components["schemas"]["ProductReportFigures"];
         };
         /** @enum {string} */
         ProductStatus: "draft" | "active" | "discontinued";
@@ -617,7 +706,7 @@ export interface components {
             email: string;
             status: components["schemas"]["UserStatus"];
             role_ids: string[];
-            /** @description Null for an account that only signs in with Microsoft */
+            /** @description On create, null for an account that only signs in with Microsoft. On update, null keeps the current one. */
             password: string | null;
         };
         RoleRef: {
@@ -906,6 +995,33 @@ export interface operations {
                     "application/json": components["schemas"]["Dashboard"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    getProductReport: {
+        parameters: {
+            query?: {
+                group_by?: components["schemas"]["ProductReportGroup"];
+                created_from?: components["parameters"]["CreatedFrom"];
+                /** @description Inclusive */
+                created_to?: components["parameters"]["CreatedTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One row for each group, groups without products included, and their totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductReport"];
+                };
+            };
+            422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -1230,6 +1346,22 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["User"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     updateUser: {
         parameters: {
             query?: never;
@@ -1246,6 +1378,7 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["User"];
+            404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             default: components["responses"]["Error"];
@@ -1392,16 +1525,47 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
-    listNotifications: {
+    getActivity: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Activity"];
+                    };
+                };
+            };
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+                /** @description true leaves out the ones that were read */
+                unread?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Notifications */
+            /** @description One page of notifications */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1409,10 +1573,34 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["Notification"][];
+                        meta: components["schemas"]["PageMeta"];
+                        /** @description Every unread one, whatever the page and the filter */
                         unread: number;
                     };
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    readNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

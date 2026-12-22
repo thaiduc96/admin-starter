@@ -11,6 +11,7 @@ interface FileDropProps {
   disabled?: boolean
   onPick: (file: File) => void
   'aria-invalid'?: boolean
+  'aria-required'?: boolean
   'aria-describedby'?: string
 }
 

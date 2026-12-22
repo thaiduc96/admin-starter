@@ -5,7 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 /* The look of the app. To rebrand a project,
-   change the values here; components only use the token names. */
+   change the values here; components only use the token names.
+   A new --background also goes in public/theme.js, which paints it before this file loads. */
 :root {
   --radius: 0.5rem;
   --background: #f5f7fa;
@@ -111,6 +112,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  /* text-destructive, likewise: the red of a button is too dim as a text on a dark menu. */
+  --text-color-destructive: var(--danger);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -146,5 +149,25 @@
   button:not(:disabled),
   [role='button']:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* A printed page is the content alone, dark on white, whatever the screen shows. */
+@media print {
+  [data-slot='sidebar'],
+  [data-slot='sidebar-gap'],
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+  :root,
+  .dark {
+    color-scheme: light;
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --card: #ffffff;
+    --card-foreground: #0f172a;
+    --muted: #f1f4f9;
+    --muted-foreground: #475569;
+    --border: #cbd5e1;
   }
 }

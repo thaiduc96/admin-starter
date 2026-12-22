@@ -62,7 +62,7 @@ export function AppSidebar() {
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        <nav aria-label={t('common.openMenu')}>
+        <nav aria-label={t('nav.main')}>
           {groups.map((group) => (
             <SidebarGroup key={group.label}>
               <SidebarGroupLabel>{t(`nav.${group.label}`)}</SidebarGroupLabel>

@@ -1,7 +1,6 @@
 import { Loader2Icon } from 'lucide-react'
 import { useId, type FormEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useConfirm } from '@/components/confirm'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -11,12 +10,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import type { UnsavedChangesGuard } from './unsaved-changes'
 
 interface FormSheetProps {
   title: string
   description?: string
-  /** Asks before closing when true. */
-  isDirty: boolean
+  /** From useUnsavedChangesGuard. After a save, close with `guard.leave(onClose)`. */
+  guard: UnsavedChangesGuard
   isSubmitting: boolean
   error?: string
   readOnly?: boolean
@@ -29,7 +29,7 @@ interface FormSheetProps {
 export function FormSheet({
   title,
   description,
-  isDirty,
+  guard,
   isSubmitting,
   error,
   readOnly = false,
@@ -38,20 +38,12 @@ export function FormSheet({
   children,
 }: FormSheetProps) {
   const { t } = useTranslation()
-  const confirm = useConfirm()
   const formId = useId()
 
-  const requestClose = async () => {
-    const question = {
-      title: t('common.unsavedTitle'),
-      body: t('common.unsavedBody'),
-      confirmLabel: t('common.discard'),
-    }
-    if (!isDirty || (await confirm(question))) onClose()
-  }
+  const requestClose = () => void guard.requestLeave(onClose)
 
   return (
-    <Sheet open onOpenChange={(open) => !open && void requestClose()}>
+    <Sheet open onOpenChange={(open) => !open && requestClose()}>
       <SheetContent
         className="w-full gap-0 bg-card sm:max-w-xl"
         {...(!description && { 'aria-describedby': undefined })}
@@ -74,7 +66,7 @@ export function FormSheet({
           {children}
         </form>
         <SheetFooter className="flex-row justify-end border-t px-6 py-3">
-          <Button variant="outline" onClick={() => void requestClose()}>
+          <Button variant="outline" disabled={isSubmitting} onClick={requestClose}>
             {readOnly ? t('common.close') : t('common.cancel')}
           </Button>
           {!readOnly && (

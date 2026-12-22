@@ -15,10 +15,13 @@ export type Tone = keyof typeof TONES
 export function StatusBadge({
   tone,
   icon: Icon,
+  isSpinning = false,
   children,
 }: {
   tone: Tone
   icon?: LucideIcon
+  /** Turns the icon, for a state that is still under way. */
+  isSpinning?: boolean
   children: string
 }) {
   return (
@@ -29,7 +32,7 @@ export function StatusBadge({
       )}
     >
       {Icon ? (
-        <Icon className={cn('size-3', Icon.displayName === 'LoaderCircle' && 'animate-spin')} aria-hidden />
+        <Icon className={cn('size-3', isSpinning && 'animate-spin')} aria-hidden />
       ) : (
         <span className="size-1.5 rounded-full bg-current" aria-hidden />
       )}

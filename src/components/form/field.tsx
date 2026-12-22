@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label'
 interface ControlProps {
   id: string
   'aria-invalid': boolean
+  'aria-required': boolean
   'aria-describedby': string | undefined
 }
 
@@ -35,6 +36,7 @@ export function Field({ label, error, hint, required = false, className, childre
       {children({
         id,
         'aria-invalid': error !== undefined,
+        'aria-required': required,
         'aria-describedby': error || hint ? messageId : undefined,
       })}
       {error ? (

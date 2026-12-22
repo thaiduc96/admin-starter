@@ -86,9 +86,20 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 - Vai trò `is_system` không sửa, không xóa được (`409`).
 - Không ai tự khóa hoặc tự xóa được chính mình (`409`).
 
+## Báo cáo
+
+- `GET /reports/products` trả đủ mọi nhóm, kể cả nhóm không có sản phẩm, và `totals` bằng tổng các dòng.
+- `group_by` lạ trả `422`. Không ghép giá trị này thẳng vào SQL.
+
+## Thông báo
+
+- Mỗi người chỉ đọc và đánh dấu được thông báo của chính mình. `id` của người khác trả `404`.
+- `unread` đếm mọi thông báo chưa đọc, không phụ thuộc trang hay bộ lọc.
+- `link` là đường dẫn nội bộ, bắt đầu bằng một dấu `/`.
+
 ## File, nhập và xuất
 
-- `POST /files` nhận file, trả `id` và `url`. Bản ghi giữ file bằng `image_id`.
+- `POST /files` nhận file, trả `id` và `url`. Bản ghi giữ file bằng `image_id`, ảnh đại diện bằng `avatar_id`.
 - Kiểm tra loại file theo nội dung, không theo đuôi file. Không nhận SVG, vì SVG chạy được mã.
 - Nên dọn các file đã tải lên mà không bản ghi nào dùng.
 - Nhập và xuất trả `202` kèm một `Transfer` ở trạng thái `queued`, rồi chạy trong hàng đợi. Giao diện tự hỏi lại tiến độ.
@@ -110,4 +121,4 @@ npm run test:contract
 
 Bộ test gọi API thật và đối chiếu từng câu trả lời với hợp đồng. Nó **tạo và xóa dữ liệu**, nên chỉ chạy với cơ sở dữ liệu thử nghiệm. Tài khoản dùng để chạy cần có đủ quyền. Nếu cookie phiên có `Secure`, bộ test vẫn gửi được qua `http`.
 
-Nên chạy lệnh này trong CI của backend. Bộ test chưa kiểm tra luồng đăng nhập Microsoft, giới hạn số lần đăng nhập sai và việc hủy phiên khi khóa tài khoản; backend cần tự test ba phần đó.
+Nên chạy lệnh này trong CI của backend. Bộ test chưa kiểm tra luồng đăng nhập Microsoft, giới hạn số lần đăng nhập sai, việc hủy phiên khi khóa tài khoản, báo cáo, ảnh đại diện, đọc một người dùng hay một dòng nhật ký, và đánh dấu đọc từng thông báo; backend cần tự test các phần đó.

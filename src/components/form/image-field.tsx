@@ -1,13 +1,11 @@
 import { useMutation } from '@tanstack/react-query'
 import { Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { api, fileForm, unwrap } from '@/api/client'
+import { IMAGE_TYPES, uploadImage } from '@/api/upload'
 import type { StoredFile } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Field } from './field'
 import { FileDrop } from './file-drop'
-
-const MAX_MEGABYTES = 5
 
 interface ImageFieldProps {
   label: string
@@ -21,12 +19,8 @@ export function ImageField({ label, value, error, onChange }: ImageFieldProps) {
   const { t } = useTranslation()
   const upload = useMutation({
     meta: { showsOwnError: true },
-    mutationFn: async (file: File) => {
-      if (file.size > MAX_MEGABYTES * 1024 * 1024)
-        throw new Error(t('upload.tooLarge', { size: MAX_MEGABYTES }))
-      return unwrap(api.POST('/files', fileForm(file)))
-    },
-    onSuccess: ({ data }) => onChange(data),
+    mutationFn: uploadImage,
+    onSuccess: onChange,
   })
 
   return (
@@ -43,7 +37,7 @@ export function ImageField({ label, value, error, onChange }: ImageFieldProps) {
         ) : (
           <FileDrop
             {...control}
-            accept="image/png,image/jpeg,image/webp"
+            accept={IMAGE_TYPES}
             hint={upload.isPending ? t('common.loading') : t('upload.imageHint')}
             disabled={upload.isPending}
             onPick={(file) => upload.mutate(file)}

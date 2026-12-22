@@ -1,6 +1,8 @@
 import {
   ArrowLeftRightIcon,
+  BellIcon,
   BlocksIcon,
+  ChartColumnIcon,
   HistoryIcon,
   LayoutDashboardIcon,
   PackageIcon,
@@ -13,8 +15,28 @@ import type { Permission } from '@/api/types'
 
 interface NavItem {
   /** Key under `nav` in the locales. */
-  label: 'dashboard' | 'products' | 'transfers' | 'users' | 'roles' | 'activity' | 'settings' | 'components'
-  to: '/' | '/products' | '/transfers' | '/users' | '/roles' | '/activity' | '/settings' | '/ui-kit'
+  label:
+    | 'dashboard'
+    | 'reports'
+    | 'notifications'
+    | 'products'
+    | 'transfers'
+    | 'users'
+    | 'roles'
+    | 'activity'
+    | 'settings'
+    | 'components'
+  to:
+    | '/'
+    | '/reports'
+    | '/notifications'
+    | '/products'
+    | '/transfers'
+    | '/users'
+    | '/roles'
+    | '/activity'
+    | '/settings'
+    | '/ui-kit'
   icon: LucideIcon
   /** Shown to a user with any of these; an empty list shows it to everyone. */
   anyOf: readonly Permission[]
@@ -27,7 +49,14 @@ interface NavGroup {
 
 /** The one list behind the sidebar, the breadcrumb and the quick search. */
 export const NAVIGATION: readonly NavGroup[] = [
-  { label: 'overview', items: [{ label: 'dashboard', to: '/', icon: LayoutDashboardIcon, anyOf: [] }] },
+  {
+    label: 'overview',
+    items: [
+      { label: 'dashboard', to: '/', icon: LayoutDashboardIcon, anyOf: [] },
+      { label: 'reports', to: '/reports', icon: ChartColumnIcon, anyOf: ['reports.view'] },
+      { label: 'notifications', to: '/notifications', icon: BellIcon, anyOf: [] },
+    ],
+  },
   {
     label: 'catalogue',
     items: [

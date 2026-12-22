@@ -14,7 +14,10 @@ import { LoadingPage } from '@/components/loading-page'
 import { AppLayout } from '@/components/layout/app-layout'
 import { activitySearchSchema } from '@/features/activity/search'
 import { LoginPage } from '@/features/auth/login-page'
+import { notificationSearchSchema } from '@/features/notifications/search'
 import { productSearchSchema } from '@/features/products/search'
+import { reportSearchSchema } from '@/features/reports/search'
+import { roleSearchSchema } from '@/features/roles/search'
 import { settingsSearchSchema } from '@/features/settings/search'
 import { transferSearchSchema } from '@/features/transfers/search'
 import { userSearchSchema } from '@/features/users/search'
@@ -66,6 +69,24 @@ const dashboardRoute = createRoute({
   path: '/',
   component: lazyRouteComponent(() => import('@/features/dashboard/dashboard-page'), 'DashboardPage'),
 })
+const reportsRoute = createRoute({
+  ...inApp,
+  path: '/reports',
+  validateSearch: reportSearchSchema,
+  component: guarded(
+    ['reports.view'],
+    lazyRouteComponent(() => import('@/features/reports/reports-page'), 'ReportsPage'),
+  ),
+})
+const notificationsRoute = createRoute({
+  ...inApp,
+  path: '/notifications',
+  validateSearch: notificationSearchSchema,
+  component: lazyRouteComponent(
+    () => import('@/features/notifications/notifications-page'),
+    'NotificationsPage',
+  ),
+})
 const productsRoute = createRoute({
   ...inApp,
   path: '/products',
@@ -93,9 +114,26 @@ const usersRoute = createRoute({
     lazyRouteComponent(() => import('@/features/users/users-page'), 'UsersPage'),
   ),
 })
+const userCreateRoute = createRoute({
+  ...inApp,
+  path: '/users/new',
+  component: guarded(
+    ['users.manage'],
+    lazyRouteComponent(() => import('@/features/users/user-form-page'), 'UserCreatePage'),
+  ),
+})
+const userEditRoute = createRoute({
+  ...inApp,
+  path: '/users/$userId',
+  component: guarded(
+    ['users.manage'],
+    lazyRouteComponent(() => import('@/features/users/user-form-page'), 'UserEditPage'),
+  ),
+})
 const rolesRoute = createRoute({
   ...inApp,
   path: '/roles',
+  validateSearch: roleSearchSchema,
   component: guarded(
     ['roles.view'],
     lazyRouteComponent(() => import('@/features/roles/roles-page'), 'RolesPage'),
@@ -123,18 +161,25 @@ const componentsRoute = createRoute({
     ? lazyRouteComponent(() => import('@/features/components-gallery/components-page'), 'ComponentsPage')
     : NotFoundPage,
 })
+/** Any other address: "not found" inside the layout, and a guest goes to the login page first. */
+const unknownRoute = createRoute({ ...inApp, path: '$', component: NotFoundPage })
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
     dashboardRoute,
+    reportsRoute,
+    notificationsRoute,
     productsRoute,
     transfersRoute,
     usersRoute,
+    userCreateRoute,
+    userEditRoute,
     rolesRoute,
     activityRoute,
     settingsRoute,
     componentsRoute,
+    unknownRoute,
   ]),
 ])
 

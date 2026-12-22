@@ -12,23 +12,26 @@ import { THEMES, useTheme, type Theme } from '@/app/theme'
 import { Field } from '@/components/form/field'
 import { PasswordInput } from '@/components/form/password-input'
 import { showServerErrors } from '@/components/form/server-errors'
+import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AccentPicker } from './accent-picker'
+import { AvatarPicker } from './avatar-picker'
 import { useUpdateMe } from './api'
 import type { SettingsTab } from './search'
 
 const route = getRouteApi('/app/settings')
 const MIN_PASSWORD = 8
+const PROFILE = 'profile'
 const CARD = 'bg-card max-w-2xl space-y-5 rounded-lg border p-6'
 
 function ProfileForm() {
   const { t } = useTranslation()
   const me = useMe()
-  const update = useUpdateMe()
+  const update = useUpdateMe({ isForm: true })
   const schema = z.object({
     name: z
       .string()
@@ -36,15 +39,28 @@ function ProfileForm() {
       .min(1, t('validation.required'))
       .max(100, t('validation.maxLength', { max: 100 })),
   })
-  const form = useForm({ resolver: zodResolver(schema), values: { name: me.name } })
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: me.name } })
+  useUnsavedChangesGuard({ isDirty: form.formState.isDirty, isSaving: update.isPending })
   const submit = form.handleSubmit((body) =>
     update.mutate(body, {
-      onSuccess: () => toast.success(t('common.saved')),
+      onSuccess: ({ data }) => {
+        const typed = form.getValues('name')
+        form.reset({ name: data.name })
+        // Typed on while it was saving: that is the next change, not a part of this one.
+        if (typed.trim() !== body.name) form.setValue('name', typed, { shouldDirty: true })
+        toast.success(t('common.saved'))
+      },
       onError: (error) => showServerErrors(error, form.setError, ['name']),
     }),
   )
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={CARD}>
+      <section aria-labelledby="avatar-heading">
+        <h2 id="avatar-heading" className="mb-3 font-medium">
+          {t('settings.avatar')}
+        </h2>
+        <AvatarPicker />
+      </section>
       <Field label={t('settings.name')} required error={form.formState.errors.name?.message}>
         {(control) => <Input {...control} autoComplete="name" {...form.register('name')} />}
       </Field>
@@ -74,8 +90,9 @@ function PasswordForm() {
     resolver: zodResolver(schema),
     defaultValues: { current_password: '', password: '', confirmation: '' },
   })
-  const { errors } = form.formState
+  const { errors, isDirty } = form.formState
   const change = useMutation({
+    meta: { showsFieldErrors: true },
     mutationFn: ({ current_password, password }: z.infer<typeof schema>) =>
       api.PUT('/auth/password', { body: { current_password, password } }),
     onSuccess: () => {
@@ -84,6 +101,7 @@ function PasswordForm() {
     },
     onError: (error) => showServerErrors(error, form.setError, ['current_password', 'password']),
   })
+  useUnsavedChangesGuard({ isDirty, isSaving: change.isPending })
   return (
     <form
       noValidate
@@ -165,21 +183,20 @@ function Appearance() {
 
 export function SettingsPage() {
   const { t } = useTranslation()
-  const { tab = 'profile' } = route.useSearch()
+  const { tab = PROFILE } = route.useSearch()
   const navigate = route.useNavigate()
+  const showTab = (next: string) =>
+    void navigate({ search: { tab: next === PROFILE ? undefined : (next as SettingsTab) }, replace: true })
   return (
     <>
       <PageHeader title={t('settings.title')} description={t('settings.subtitle')} />
-      <Tabs
-        value={tab}
-        onValueChange={(value) => void navigate({ search: { tab: value as SettingsTab }, replace: true })}
-      >
+      <Tabs value={tab} onValueChange={showTab}>
         <TabsList className="mb-2">
-          <TabsTrigger value="profile">{t('settings.profile')}</TabsTrigger>
+          <TabsTrigger value={PROFILE}>{t('settings.profile')}</TabsTrigger>
           <TabsTrigger value="appearance">{t('settings.appearance')}</TabsTrigger>
           <TabsTrigger value="security">{t('settings.security')}</TabsTrigger>
         </TabsList>
-        <TabsContent value="profile">
+        <TabsContent value={PROFILE}>
           <ProfileForm />
         </TabsContent>
         <TabsContent value="appearance">

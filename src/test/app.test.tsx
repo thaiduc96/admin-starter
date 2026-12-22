@@ -2,12 +2,13 @@ import { createMemoryHistory } from '@tanstack/react-router'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { App } from '@/app/app'
 import { createAppRouter } from '@/app/router'
 import { db } from '@/mocks/db'
 import { server } from '@/mocks/server'
 
+const COMPILE_TIMEOUT_MS = 60_000
 const ADMIN = '1'
 const VIEWER = '2'
 
@@ -23,6 +24,9 @@ async function signIn(user: ReturnType<typeof userEvent.setup>, password = 'pass
   await user.type(screen.getByLabelText('Mật khẩu'), password)
   await user.click(screen.getByRole('button', { name: 'Đăng nhập' }))
 }
+
+// Compiling the largest page takes seconds on a busy machine. Done here, no test waits for it.
+beforeAll(() => import('@/features/products/products-page'), COMPILE_TIMEOUT_MS)
 
 describe('signing in', () => {
   it('sends a guest to the login page and back to the page they asked for', async () => {

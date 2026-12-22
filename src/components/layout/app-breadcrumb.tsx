@@ -18,8 +18,8 @@ export function AppBreadcrumb() {
   if (!group || !page) return null
 
   return (
-    <Breadcrumb className="hidden md:block">
-      <BreadcrumbList>
+    <Breadcrumb className="hidden min-w-0 md:block">
+      <BreadcrumbList className="flex-nowrap whitespace-nowrap">
         <BreadcrumbItem>{t(`nav.${group.label}`)}</BreadcrumbItem>
         <BreadcrumbSeparator />
         <BreadcrumbItem>

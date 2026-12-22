@@ -1,5 +1,6 @@
 import { EyeIcon, PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
-import { useState } from 'react'
+import { getRouteApi } from '@tanstack/react-router'
+import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { Role } from '@/api/types'
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDeleteRole, useRoles } from './api'
+import { NEW_ROLE } from './search'
 import { RoleForm } from './role-form'
 
 interface RoleRowProps {
@@ -38,7 +40,7 @@ function RoleRow({ role, canManage, onOpen, onDelete }: RoleRowProps) {
           </button>
           {role.is_system && <StatusBadge tone="info">{t('roles.system')}</StatusBadge>}
         </div>
-        {role.description && <p className="truncate text-muted-foreground">{role.description}</p>}
+        {role.description && <p className="break-words text-muted-foreground">{role.description}</p>}
       </div>
       <p className="hidden text-right text-muted-foreground tabular-nums sm:block">
         {t('roles.permissionsCount', { count: role.permissions.length })}
@@ -66,10 +68,30 @@ function RoleRow({ role, canManage, onOpen, onDelete }: RoleRowProps) {
   )
 }
 
+const route = getRouteApi('/app/roles')
+
+/** The role named by `?form=`; closes the form when the role is not there (any more). */
+function useRoleFromAddress(roles: Role[] | undefined, form: string | undefined, onMissing: () => void) {
+  const { t } = useTranslation()
+  const role = roles?.find(({ id }) => id === form)
+  const isMissing = roles !== undefined && form !== undefined && form !== NEW_ROLE && !role
+  useEffect(() => {
+    if (!isMissing) return
+    toast.error(t('errors.recordNotFound'))
+    onMissing()
+  }, [isMissing, onMissing, t])
+  return role
+}
+
 export function RolesPage() {
   const { t } = useTranslation()
   const { data: roles, error, refetch } = useRoles()
-  const [form, setForm] = useState<{ role?: Role }>()
+  const { form } = route.useSearch()
+  const navigate = route.useNavigate()
+  const openForm = (next: string) => void navigate({ search: { form: next } })
+  // Replaces the address, so the back button does not open the form again.
+  const closeForm = useCallback(() => void navigate({ search: {}, replace: true }), [navigate])
+  const openRole = useRoleFromAddress(roles, form, closeForm)
   const canManage = useCan('roles.manage')
   const confirm = useConfirm()
   const remove = useDeleteRole()
@@ -88,7 +110,7 @@ export function RolesPage() {
     <>
       <PageHeader title={t('roles.title')} description={t('roles.subtitle')}>
         <Can permission="roles.manage">
-          <Button onClick={() => setForm({})}>
+          <Button onClick={() => openForm(NEW_ROLE)}>
             <PlusIcon />
             {t('roles.create')}
           </Button>
@@ -116,18 +138,20 @@ export function RolesPage() {
                 key={role.id}
                 role={role}
                 canManage={canManage}
-                onOpen={() => setForm({ role })}
+                onOpen={() => openForm(role.id)}
                 onDelete={() => void deleteRole(role)}
               />
             ))}
           </ul>
         )}
       </div>
-      {form && (
+      {form === NEW_ROLE && canManage && <RoleForm onClose={closeForm} />}
+      {openRole && (
         <RoleForm
-          role={form.role}
-          readOnly={!canManage || form.role?.is_system}
-          onClose={() => setForm(undefined)}
+          key={openRole.id}
+          role={openRole}
+          readOnly={!canManage || openRole.is_system}
+          onClose={closeForm}
         />
       )}
     </>

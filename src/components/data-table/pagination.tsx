@@ -1,4 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon, ChevronsLeftIcon, ChevronsRightIcon } from 'lucide-react'
+import { useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PageMeta } from '@/api/types'
 import { Button } from '@/components/ui/button'
@@ -14,12 +15,26 @@ interface PaginationProps {
   onPageSizeChange: (size: PageSize) => void
 }
 
+/** Goes back to the last page when the one asked for no longer exists, e.g. after its rows were deleted. */
+export function useLastPageWhenBeyond(
+  meta: PageMeta | undefined,
+  isStale: boolean,
+  onPageChange: (page: number) => void,
+) {
+  const lastPage = meta ? Math.max(1, Math.ceil(meta.total / meta.per_page)) : undefined
+  const isBeyond = !isStale && meta !== undefined && lastPage !== undefined && meta.page > lastPage
+  useEffect(() => {
+    if (isBeyond) onPageChange(lastPage)
+  }, [isBeyond, lastPage, onPageChange])
+}
+
 export function Pagination({
   meta: { page, per_page, total },
   onPageChange,
   onPageSizeChange,
 }: PaginationProps) {
   const { t } = useTranslation()
+  const pageSizeLabelId = useId()
   const lastPage = Math.max(1, Math.ceil(total / per_page))
   const from = Math.min((page - 1) * per_page + 1, total)
   const to = Math.min(page * per_page, total)
@@ -35,14 +50,14 @@ export function Pagination({
       <span className="tabular-nums">
         {t('table.range', { from: formatNumber(from), to: formatNumber(to), total: formatNumber(total) })}
       </span>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-2">
-          <span id="page-size-label">{t('table.perPage')}</span>
+          <span id={pageSizeLabelId}>{t('table.perPage')}</span>
           <Select
             value={String(per_page)}
             onValueChange={(value) => onPageSizeChange(Number(value) as PageSize)}
           >
-            <SelectTrigger size="sm" aria-labelledby="page-size-label">
+            <SelectTrigger size="sm" aria-labelledby={pageSizeLabelId}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

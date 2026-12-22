@@ -28,6 +28,8 @@ function storedAccent(): string | null {
 function paint(isDark: boolean, accent: string) {
   const root = document.documentElement
   root.classList.toggle('dark', isDark)
+  // public/theme.js coloured the page before the styles arrived; they take over from here.
+  root.style.removeProperty('background-color')
   Object.entries(accentTokens(accent, isDark ? 'dark' : 'light')).forEach(([token, value]) =>
     root.style.setProperty(token, value),
   )

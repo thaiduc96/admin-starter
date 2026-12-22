@@ -7,7 +7,7 @@ import { Calendar } from '@/components/ui/calendar'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { formatDate, fromIsoDay, toIsoDay } from '@/lib/format'
+import { formatDay, fromIsoDay, toIsoDay } from '@/lib/format'
 
 const TYPING_PAUSE_MS = 300
 /** Radix reserves the empty string for "nothing chosen", so "all" needs a value of its own. */
@@ -104,7 +104,7 @@ export function PeriodFilter({ value, onChange }: { value: Period; onChange: (pe
   const { created_from: from, created_to: to } = value
   const label = [from, to]
     .filter((day) => day !== undefined)
-    .map((day) => formatDate(`${day}T00:00:00`))
+    .map(formatDay)
     .join(' – ')
 
   return (

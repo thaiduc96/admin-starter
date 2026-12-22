@@ -18,9 +18,9 @@ export function UserAvatar({
   className?: string
 }) {
   return (
-    <Avatar className={cn('size-8', className)}>
-      {url && <AvatarImage src={url} alt="" />}
-      <AvatarFallback className="bg-accent text-xs font-medium text-accent-foreground">
+    <Avatar className={cn('size-8 text-base', className)}>
+      {url && <AvatarImage src={url} alt="" className="object-cover" />}
+      <AvatarFallback className="bg-accent text-[0.75em] font-medium text-accent-foreground">
         {initials(name)}
       </AvatarFallback>
     </Avatar>

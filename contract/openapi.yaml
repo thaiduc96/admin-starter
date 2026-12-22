@@ -14,6 +14,7 @@ security:
 tags:
   - { name: Auth, description: Sign-in and the signed-in account }
   - { name: Dashboard, description: Figures of the home page }
+  - { name: Reports, description: 'Grouped figures over a period; copy it for a real report' }
   - { name: Products, description: The sample CRUD resource; copy it for a real one }
   - { name: Files, description: Uploads that a record refers to by id }
   - { name: Transfers, description: Imports and exports that run in the background }
@@ -115,6 +116,25 @@ paths:
         '200':
           description: Figures
           content: { application/json: { schema: { $ref: '#/components/schemas/Dashboard' } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /reports/products:
+    get:
+      tags: [Reports]
+      operationId: getProductReport
+      summary: Products and stock, grouped by category or by status
+      description: 'Permission: reports.view. Counts the products created in the period; without a period, all of them.'
+      parameters:
+        - name: group_by
+          in: query
+          schema: { $ref: '#/components/schemas/ProductReportGroup' }
+        - $ref: '#/components/parameters/CreatedFrom'
+        - $ref: '#/components/parameters/CreatedTo'
+      responses:
+        '200':
+          description: One row for each group, groups without products included, and their totals
+          content: { application/json: { schema: { $ref: '#/components/schemas/ProductReport' } } }
+        '422': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
 
   /products:
@@ -272,7 +292,7 @@ paths:
       tags: [Transfers]
       operationId: listTransfers
       summary: Imports and exports, newest first
-      description: 'Permission: transfers.view'
+      description: 'Permission: transfers.view. Sortable: created_at.'
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
@@ -345,16 +365,26 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /users/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: One account
+      description: 'Permission: users.view'
+      responses:
+        '200': { $ref: '#/components/responses/User' }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
     put:
       tags: [Users]
       operationId: updateUser
       summary: Update an account
-      description: 'Permission: users.manage. An empty password keeps the current one. Nobody can lock their own account (409).'
+      description: 'Permission: users.manage. A null password keeps the current one. Nobody can lock their own account (409).'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/UserInput' } } }
       responses:
         '200': { $ref: '#/components/responses/User' }
+        '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
@@ -426,7 +456,7 @@ paths:
       tags: [Activity]
       operationId: listActivity
       summary: The activity log, newest first
-      description: 'Permission: activity.view'
+      description: 'Permission: activity.view. Sortable: created_at.'
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
@@ -448,22 +478,59 @@ paths:
                   meta: { $ref: '#/components/schemas/PageMeta' }
         default: { $ref: '#/components/responses/Error' }
 
-  /notifications:
+  /activity/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags: [Notifications]
-      operationId: listNotifications
-      summary: The latest 20 notifications of the signed-in account
+      tags: [Activity]
+      operationId: getActivity
+      summary: One entry of the log
+      description: 'Permission: activity.view'
       responses:
         '200':
-          description: Notifications
+          description: The entry
           content:
             application/json:
               schema:
                 type: object
-                required: [data, unread]
+                required: [data]
+                properties: { data: { $ref: '#/components/schemas/Activity' } }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: The notifications of the signed-in account, newest first
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: unread
+          in: query
+          description: true leaves out the ones that were read
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: One page of notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta, unread]
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/Notification' } }
-                  unread: { type: integer }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+                  unread: { type: integer, description: 'Every unread one, whatever the page and the filter' }
+        default: { $ref: '#/components/responses/Error' }
+  /notifications/{id}/read:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Notifications]
+      operationId: readNotification
+      summary: Mark one notification as read
+      responses:
+        '204': { description: Marked }
+        '404': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /notifications/read-all:
     post:
@@ -564,8 +631,11 @@ components:
       type: object
       description: Only the fields that are sent change
       properties:
-        name: { type: string, maxLength: 100 }
+        name: { type: string, minLength: 1, maxLength: 100 }
         accent_color: { $ref: '#/components/schemas/AccentColor' }
+        avatar_id:
+          type: [string, 'null']
+          description: The id of an uploaded image (POST /files); null removes the picture
     AccentColor:
       type: [string, 'null']
       description: The main colour the user picked for the interface; null for the default of the app
@@ -585,6 +655,7 @@ components:
         - products.delete
         - products.import
         - products.export
+        - reports.view
         - transfers.view
         - users.view
         - users.manage
@@ -629,6 +700,30 @@ components:
             properties:
               category: { $ref: '#/components/schemas/ProductCategory' }
               count: { type: integer }
+    ProductReportGroup: { type: string, enum: [category, status], default: category }
+    ProductReportFigures:
+      type: object
+      required: [products, out_of_stock, stock, stock_value]
+      properties:
+        products: { type: integer }
+        out_of_stock: { type: integer, description: Products with a stock of 0 }
+        stock: { type: integer, description: Units in stock }
+        stock_value: { type: integer, description: 'Price times stock, in dong' }
+    ProductReport:
+      type: object
+      required: [group_by, rows, totals]
+      properties:
+        group_by: { $ref: '#/components/schemas/ProductReportGroup' }
+        rows:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ProductReportFigures'
+              - type: object
+                required: [group]
+                properties:
+                  group: { type: string, description: 'A ProductCategory or a ProductStatus, whichever group_by names' }
+        totals: { $ref: '#/components/schemas/ProductReportFigures' }
     ProductStatus: { type: string, enum: [draft, active, discontinued] }
     ProductCategory: { type: string, enum: [lighting, switch, cable, fan, appliance] }
     Product:
@@ -714,7 +809,10 @@ components:
         email: { type: string, format: email }
         status: { $ref: '#/components/schemas/UserStatus' }
         role_ids: { type: array, items: { type: string } }
-        password: { type: [string, 'null'], description: Null for an account that only signs in with Microsoft }
+        password:
+          type: [string, 'null']
+          minLength: 8
+          description: On create, null for an account that only signs in with Microsoft. On update, null keeps the current one.
     RoleRef:
       type: object
       required: [id, name]

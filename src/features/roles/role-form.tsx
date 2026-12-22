@@ -8,6 +8,7 @@ import type { Permission, Role } from '@/api/types'
 import { Field } from '@/components/form/field'
 import { FormSheet } from '@/components/form/form-sheet'
 import { showServerErrors } from '@/components/form/server-errors'
+import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -96,13 +97,14 @@ export function RoleForm({
     },
   })
   const { errors, isDirty } = form.formState
+  const guard = useUnsavedChangesGuard({ isDirty, isSaving: save.isPending })
   const submit = form.handleSubmit(({ description, ...values }) =>
     save.mutate(
       { ...values, description: description || null },
       {
         onSuccess: () => {
           toast.success(role ? t('roles.updated') : t('roles.created'))
-          onClose()
+          guard.leave(onClose)
         },
         onError: (error) => showServerErrors(error, form.setError, ['name', 'description', 'permissions']),
       },
@@ -112,7 +114,7 @@ export function RoleForm({
   return (
     <FormSheet
       title={role ? (readOnly ? t('roles.view') : t('roles.edit')) : t('roles.create')}
-      isDirty={isDirty}
+      guard={guard}
       isSubmitting={save.isPending}
       error={errors.root?.message ?? errors.permissions?.message}
       readOnly={readOnly}

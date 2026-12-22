@@ -2,6 +2,7 @@ import { cn } from 'cn'
 import { CheckIcon, PipetteIcon } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMe } from '@/app/auth'
 import { config } from '@/app/config'
 import { useTheme } from '@/app/theme'
 import { ACCENTS, contrast } from '@/lib/accent'
@@ -13,15 +14,15 @@ const SAVE_PAUSE_MS = 500
 function useAccentChoice() {
   const { accent, setAccent } = useTheme()
   const { mutate } = useUpdateMe()
+  const saved = useMe().accent_color
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
 
   const choose = (color: string | null, pause = 0) => {
-    const previous = accent
     setAccent(color)
     clearTimeout(timer.current)
     timer.current = setTimeout(
-      () => mutate({ accent_color: color }, { onError: () => setAccent(previous) }),
+      () => mutate({ accent_color: color }, { onError: () => setAccent(saved) }),
       pause,
     )
   }

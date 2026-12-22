@@ -11,7 +11,7 @@ VITE_ACCENT_COLOR="#0f766e"
 
 - Logo ở trình duyệt: `public/favicon.svg`.
 - Logo trong ứng dụng: `BrandMark` ở `src/components/layout/app-sidebar.tsx`, và hình nền ở `src/features/auth/login-page.tsx`.
-- Màu nền, viền, màu trạng thái và font: `src/styles/app.css`.
+- Màu nền, viền, màu trạng thái và font: `src/styles/app.css`. Đổi `--background` thì đổi cả trong `public/theme.js`.
 
 Các giá trị `VITE_*` được ghép vào lúc build, đổi xong phải build lại. Chúng hiện trong trình duyệt, nên không đặt mật khẩu hay khóa bí mật ở đây.
 

@@ -22,9 +22,9 @@ import { TRANSFER_STATUSES, TRANSFER_TYPES, type TransferSearch } from './search
 const route = getRouteApi('/app/transfers')
 const REFRESH_WHILE_RUNNING_MS = 2000
 
-const STATUS_LOOK: Record<TransferStatus, { tone: Tone; icon: LucideIcon }> = {
+const STATUS_LOOK: Record<TransferStatus, { tone: Tone; icon: LucideIcon; isSpinning?: boolean }> = {
   queued: { tone: 'neutral', icon: ClockIcon },
-  running: { tone: 'info', icon: LoaderCircleIcon },
+  running: { tone: 'info', icon: LoaderCircleIcon, isSpinning: true },
   completed: { tone: 'success', icon: CheckIcon },
   failed: { tone: 'danger', icon: XIcon },
 }

@@ -11,7 +11,13 @@ import { CommandMenu } from './command-menu'
 import { NotificationBell } from './notification-bell'
 import { UserMenu } from './user-menu'
 
-const wasSidebarOpen = () => !document.cookie.includes('sidebar_state=false')
+const WIDE_SCREEN = '(min-width: 1024px)'
+
+/** As the user left it; at first folded on a tablet, where it would take a third of the page. */
+const isSidebarOpen = () =>
+  document.cookie.includes('sidebar_state=')
+    ? document.cookie.includes('sidebar_state=true')
+    : window.matchMedia(WIDE_SCREEN).matches
 
 export function AppLayout() {
   const { t } = useTranslation()
@@ -35,7 +41,7 @@ export function AppLayout() {
 
   return (
     <MeContext value={me}>
-      <SidebarProvider defaultOpen={wasSidebarOpen()}>
+      <SidebarProvider defaultOpen={isSidebarOpen()}>
         <a
           href="#content"
           className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
@@ -44,7 +50,7 @@ export function AppLayout() {
         </a>
         <AppSidebar />
         <SidebarInset className="min-w-0">
-          <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-card px-4">
+          <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-card px-4 print:hidden">
             <SidebarTrigger aria-label={t('common.openMenu')} />
             <AppBreadcrumb />
             <div className="ml-auto flex items-center gap-1.5">
@@ -56,7 +62,7 @@ export function AppLayout() {
           <div
             id="content"
             tabIndex={-1}
-            className="mx-auto w-full max-w-[1600px] space-y-5 p-4 outline-none md:p-6"
+            className="mx-auto w-full max-w-[1600px] space-y-5 p-4 outline-none md:p-6 print:p-0"
           >
             <Outlet />
           </div>
