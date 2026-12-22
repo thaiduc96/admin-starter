@@ -185,14 +185,22 @@ const routeTree = rootRoute.addChildren([
   ]),
 ])
 
+/**
+ * Lists, objects and text in quotes are JSON in the address. Everything else is plain, so an id is
+ * `?view=12`. The router keeps a value that throws here as it is.
+ */
+function parseJson(value: string): unknown {
+  if (!/^["[{]/.test(value)) throw new SyntaxError('Plain text')
+  return JSON.parse(value)
+}
+
 export const createAppRouter = (options: { history?: Parameters<typeof createRouter>[0]['history'] } = {}) =>
   createRouter({
     routeTree,
     basepath: config.basePath || '/',
     context: { queryClient },
-    // Plain values, not JSON: an id is `?view=12`, not `?view=%2212%22`.
-    parseSearch: parseSearchWith((value) => value),
-    stringifySearch: stringifySearchWith(JSON.stringify),
+    parseSearch: parseSearchWith(parseJson),
+    stringifySearch: stringifySearchWith(JSON.stringify, parseJson),
     defaultPreload: 'intent',
     // React Query decides what is fresh.
     defaultPreloadStaleTime: 0,

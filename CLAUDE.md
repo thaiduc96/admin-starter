@@ -25,9 +25,9 @@ npx vitest run src/test/app.test.tsx -t "permissions"
 ## Gotchas
 
 - Two addresses: `config.basePath` is where the app is opened (`<meta name="base-path">`, which a backend may rewrite), `import.meta.env.BASE_URL` is where the built files are. Links and API calls use the first, files of `public/` the second.
-- Search params are plain (`?view=12`), not JSON, so an id arrives in the schema as a number: declare it, and any free text, with `optionalText` of `list-search.ts`.
+- Search params are plain (`?view=12`); only a value that starts with `[`, `{` or `"` is JSON. So an id arrives in the schema as a number: declare it, and any free text, with `optionalText` of `list-search.ts`.
 - `src/app/new-release.ts` reloads once when a page's file is gone after a deploy. A missing file must answer 404, never `index.html`.
-- Close the panel of a deleted record before its list is read again, or the open panel asks for it and reports "not found".
+- After a delete, close the panel of that record and leave its own query out of the invalidation, then remove that query (`useRefresh` in `src/features/products/api.ts`). Otherwise the app asks for a record that is gone, or shows it again from the cache.
 - A form with a file in it goes through `multipart(...)`; openapi-fetch would send JSON.
 - Dates and times are shown in Vietnam time (`src/lib/format.ts`), like the days the API filters by.
 - Every form calls `useUnsavedChangesGuard` and leaves with `leave(...)` after a save. It tells the open form by the path, `?form=` and `?tab=`.

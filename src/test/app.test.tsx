@@ -194,6 +194,13 @@ describe('products', () => {
     await user.click((await panel()).getByRole('button', { name: 'Sửa' }))
     expect((await panel()).getByLabelText(/Mã SKU/)).toHaveValue('LI-1000')
     expect(router.state.location.searchStr).toBe('?form=1')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('button', { name: product!.name })).toHaveFocus())
+  })
+
+  it('still opens an address that quotes the id', async () => {
+    openApp('/products?form=%221%22')
+    expect((await panel()).getByLabelText(/Mã SKU/)).toHaveValue('LI-1000')
   })
 
   it.each(['view', 'form'])('closes ?%s= of a product that is gone, and says so', async (key) => {

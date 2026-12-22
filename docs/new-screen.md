@@ -59,6 +59,7 @@ Khi chạy `npm run dev`, mục "Thư viện giao diện" (`/ui-kit`) trong menu
 - `FormPage`, `FormSection`: form cả trang
 - `useUnsavedChangesGuard`: mọi form đều gọi, để hỏi lại khi rời đi mà chưa lưu. Lưu xong thì rời đi bằng `leave(...)`. Ngăn kéo phải mở bằng `?form=` trên địa chỉ
 - `FormSheet`, `Field`, `ChoiceCards`, `ImageField`, `FileDrop`: form. Đóng form khi chưa lưu sẽ hỏi lại
+- `useReturnFocus`: truyền vào `DialogContent` của hộp thoại tự viết, để khi đóng, con trỏ bàn phím về lại nút đã mở nó. Ngăn kéo và câu hỏi có sẵn đã làm việc này
 - `showServerErrors`: đưa lỗi `422` vào đúng ô. Tên trường của API khác tên trong form thì khai báo ở tham số cuối, ví dụ `{ image_id: 'image' }`
 - `checkImage`, `checkSheet`: kiểm tra file trước khi gửi. `useDownload`: tải file, lỗi hiện thành thông báo
 - `useConfirm`: hỏi trước khi làm việc không lấy lại được
@@ -66,7 +67,7 @@ Khi chạy `npm run dev`, mục "Thư viện giao diện" (`/ui-kit`) trong menu
 - `StatTile`, `ChartCard`, `RankedBars`, `downloadCsv`: bảng điều khiển và báo cáo
 - `StatusBadge`, `PageHeader`, `EmptyState`, `CopyButton`, `ExternalLink`
 
-Khi form sửa một bản ghi, đọc lại bản ghi từ máy chủ trước khi mở (`useStoredProduct`), vì danh sách trên màn hình có thể đã cũ. Khi xóa bản ghi đang xem, đóng ngăn kéo trước khi tải lại danh sách, nếu không sẽ có thông báo "Không tìm thấy dữ liệu".
+Khi form sửa một bản ghi, đọc lại bản ghi từ máy chủ trước khi mở (`useStoredProduct`), vì danh sách trên màn hình có thể đã cũ. Khi xóa bản ghi đang xem, đóng ngăn kéo, tải lại danh sách nhưng không tải lại chính bản ghi đó, rồi bỏ nó khỏi bộ nhớ đệm (xem `useRefresh` trong `src/features/products/api.ts`). Nếu không, trình duyệt hỏi lại một bản ghi đã mất và nhận `404`.
 
 Form gọi API phải khai báo `meta: { showsFieldErrors: true }` trong `useMutation`. Thiếu dòng này, lỗi `422` và `409` vừa hiện trong form vừa hiện thành thông báo. Lỗi không thuộc ô nào nằm ở `errors.root`: truyền vào `error` của `FormSheet`, `FormPage`, hoặc hiện bằng `FormError`.
 

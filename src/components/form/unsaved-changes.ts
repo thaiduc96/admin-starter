@@ -61,7 +61,10 @@ export function useUnsavedChangesGuard({
     shouldBlockFn: async ({ current, next }) => {
       const staysOpen = current.pathname === next.pathname && formIn(current.search) === formIn(next.search)
       if (staysOpen || !isDirty || isLeaving.current) return false
-      return isSaving || !(await mayDiscard())
+      if (isSaving || !(await mayDiscard())) return true
+      // Otherwise the browser asks once more when the next page has to be loaded anew.
+      isLeaving.current = true
+      return false
     },
     enableBeforeUnload: () => isDirty && !isLeaving.current,
   })

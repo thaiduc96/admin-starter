@@ -52,7 +52,7 @@ export function ImageField({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => onChange({ file: null, isRemoved: true })}
+                  onClick={() => onChange({ file: null, isRemoved: currentUrl !== undefined })}
                 >
                   <Trash2Icon />
                   {t('upload.remove')}

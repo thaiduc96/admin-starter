@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type Query } from '@tanstack/react-query'
 import { api, multipart, unwrap } from '@/api/client'
 import type { Product, ProductInput, StoredFile } from '@/api/types'
 import { uploadImage } from '@/api/upload'
@@ -30,15 +30,19 @@ export const useStoredProduct = (id: string | undefined) =>
     queryFn: () => readProduct(id ?? ''),
   })
 
-/** What a product change shows up in. */
+/** Reads again what a product change shows up in. The products that are gone are not asked for, but forgotten. */
 function useRefresh() {
   const queryClient = useQueryClient()
-  return () =>
-    Promise.all(
+  return async (gone: readonly string[] = []) => {
+    const isGone = ({ queryKey: [, kind, id] }: Query) => kind === 'one' && gone.includes(String(id))
+    await Promise.all(
       [PRODUCTS_KEY, ['dashboard'], ['activity']].map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey, predicate: (query) => !isGone(query) }),
       ),
     )
+    // Not before: details that are still closing would read their record again.
+    queryClient.removeQueries({ queryKey: PRODUCT_KEY, predicate: isGone })
+  }
 }
 
 /** What the form holds: the fields of the contract, with a new picture not uploaded yet. */
@@ -62,7 +66,7 @@ export function useSaveProduct(product: Product | undefined) {
           : api.POST('/products', { body }),
       )
     },
-    onSuccess: refresh,
+    onSuccess: () => refresh(),
   })
 }
 
@@ -77,7 +81,7 @@ export function useDeleteProducts(onDeleted: (ids: string[]) => void) {
         onDeleted,
       ),
     // Also after a failure: the batches before it are gone.
-    onSettled: refresh,
+    onSettled: (_count, _error, ids) => refresh(ids),
   })
 }
 
