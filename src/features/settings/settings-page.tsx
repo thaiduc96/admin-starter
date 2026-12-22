@@ -25,6 +25,7 @@ import type { SettingsTab } from './search'
 
 const route = getRouteApi('/app/settings')
 const MIN_PASSWORD = 8
+const PROFILE = 'profile'
 const CARD = 'bg-card max-w-2xl space-y-5 rounded-lg border p-6'
 
 function ProfileForm() {
@@ -38,12 +39,15 @@ function ProfileForm() {
       .min(1, t('validation.required'))
       .max(100, t('validation.maxLength', { max: 100 })),
   })
-  const form = useForm({ resolver: zodResolver(schema), values: { name: me.name } })
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: me.name } })
   useUnsavedChangesGuard({ isDirty: form.formState.isDirty, isSaving: update.isPending })
   const submit = form.handleSubmit((body) =>
     update.mutate(body, {
       onSuccess: ({ data }) => {
+        const typed = form.getValues('name')
         form.reset({ name: data.name })
+        // Typed on while it was saving: that is the next change, not a part of this one.
+        if (typed.trim() !== body.name) form.setValue('name', typed, { shouldDirty: true })
         toast.success(t('common.saved'))
       },
       onError: (error) => showServerErrors(error, form.setError, ['name']),
@@ -179,20 +183,20 @@ function Appearance() {
 
 export function SettingsPage() {
   const { t } = useTranslation()
-  const { tab = 'profile' } = route.useSearch()
+  const { tab = PROFILE } = route.useSearch()
   const navigate = route.useNavigate()
-  const showTab = (next: SettingsTab) =>
-    void navigate({ search: { tab: next === 'profile' ? undefined : next }, replace: true })
+  const showTab = (next: string) =>
+    void navigate({ search: { tab: next === PROFILE ? undefined : (next as SettingsTab) }, replace: true })
   return (
     <>
       <PageHeader title={t('settings.title')} description={t('settings.subtitle')} />
-      <Tabs value={tab} onValueChange={(value) => showTab(value as SettingsTab)}>
+      <Tabs value={tab} onValueChange={showTab}>
         <TabsList className="mb-2">
-          <TabsTrigger value="profile">{t('settings.profile')}</TabsTrigger>
+          <TabsTrigger value={PROFILE}>{t('settings.profile')}</TabsTrigger>
           <TabsTrigger value="appearance">{t('settings.appearance')}</TabsTrigger>
           <TabsTrigger value="security">{t('settings.security')}</TabsTrigger>
         </TabsList>
-        <TabsContent value="profile">
+        <TabsContent value={PROFILE}>
           <ProfileForm />
         </TabsContent>
         <TabsContent value="appearance">

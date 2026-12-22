@@ -1,4 +1,4 @@
-import { createContext, use, useCallback, useRef, useState, type ReactNode } from 'react'
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertDialog,
@@ -17,13 +17,40 @@ interface Question {
   confirmLabel: string
 }
 
-const ConfirmContext = createContext<((question: Question) => Promise<boolean>) | null>(null)
+interface ConfirmContextValue {
+  ask: (question: Question) => Promise<boolean>
+  /** Takes the open question off the screen, unanswered. */
+  withdraw: () => void
+}
 
-/** `if (await confirm({ ... }))` before anything that cannot be undone. */
+const ConfirmContext = createContext<ConfirmContextValue | null>(null)
+
+/**
+ * `if (await confirm({ ... }))` before anything that cannot be undone. The question goes away with the
+ * component that asks it, e.g. when the session ends.
+ */
 export function useConfirm() {
-  const confirm = use(ConfirmContext)
-  if (!confirm) throw new Error('useConfirm needs a ConfirmProvider above it')
-  return confirm
+  const context = use(ConfirmContext)
+  if (!context) throw new Error('useConfirm needs a ConfirmProvider above it')
+  const { ask, withdraw } = context
+  const isAsking = useRef(false)
+
+  useEffect(
+    () => () => {
+      if (isAsking.current) withdraw()
+    },
+    [withdraw],
+  )
+
+  return useCallback(
+    async (question: Question) => {
+      isAsking.current = true
+      const isConfirmed = await ask(question)
+      isAsking.current = false
+      return isConfirmed
+    },
+    [ask],
+  )
 }
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
@@ -32,11 +59,17 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false)
   const answer = useRef<(confirmed: boolean) => void>(undefined)
 
-  const confirm = useCallback((next: Question) => {
-    setQuestion(next)
-    setIsOpen(true)
-    return new Promise<boolean>((resolve) => (answer.current = resolve))
-  }, [])
+  const context = useMemo<ConfirmContextValue>(
+    () => ({
+      ask: (next) => {
+        setQuestion(next)
+        setIsOpen(true)
+        return new Promise((resolve) => (answer.current = resolve))
+      },
+      withdraw: () => setIsOpen(false),
+    }),
+    [],
+  )
 
   const close = (confirmed: boolean) => {
     setIsOpen(false)
@@ -44,7 +77,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <ConfirmContext value={confirm}>
+    <ConfirmContext value={context}>
       {children}
       <AlertDialog open={isOpen} onOpenChange={(open) => !open && close(false)}>
         <AlertDialogContent>

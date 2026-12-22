@@ -39,6 +39,13 @@ export const queryClient = new QueryClient({
     },
   }),
   defaultOptions: {
-    queries: { staleTime: 15_000, retry: (count, error) => !isClientError(error) && count < MAX_RETRIES },
+    // 'always': without a connection a request fails and says so, instead of waiting in silence.
+    queries: {
+      staleTime: 15_000,
+      retry: (count, error) => !isClientError(error) && count < MAX_RETRIES,
+      networkMode: 'always',
+      refetchOnReconnect: true,
+    },
+    mutations: { networkMode: 'always' },
   },
 })
