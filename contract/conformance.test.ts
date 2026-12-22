@@ -4,7 +4,7 @@ import { Ajv2020 } from 'ajv/dist/2020'
 import addFormats from 'ajv-formats'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import type { Activity, Me, Product, ProductInput, Role, Transfer, User } from '@/api/types'
+import type { Activity, Me, Product, ProductInput, ProductReport, Role, Transfer, User } from '@/api/types'
 
 /**
  * Checks a backend against contract/openapi.yaml and the rules of docs/backend-guide.md.
@@ -26,10 +26,13 @@ const PNG = Uint8Array.from(
   (char) => char.charCodeAt(0),
 )
 
-const document = parse(readFileSync(path.resolve('contract/openapi.yaml'), 'utf8')) as object
+interface Contract {
+  paths: Record<string, Record<string, { responses: Record<string, { $ref?: string }> }>>
+}
+const contract = parse(readFileSync(path.resolve('contract/openapi.yaml'), 'utf8')) as Contract
 const ajv = new Ajv2020({ strict: false, allErrors: true })
 addFormats.default(ajv)
-ajv.addSchema(document, 'contract')
+ajv.addSchema(contract, 'contract')
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 interface Options {
@@ -40,6 +43,11 @@ interface Options {
 }
 
 const cookies = new Map<string, string>()
+
+/** What was asked for while signed in, to find the operations no test calls. */
+const called = new Set<string>()
+/** Where it leads depends on how the backend is set up, and it answers with a redirect. */
+const NOT_CHECKED = ['GET /auth/microsoft/redirect']
 
 function rememberCookies(response: Response) {
   for (const cookie of response.headers.getSetCookie()) {
@@ -54,10 +62,7 @@ const pointer = (text: string) => encodeURIComponent(text.replaceAll('~', '~0').
 function schemaFor(template: string, method: Method, status: number) {
   const operation = `contract#/paths/${pointer(template)}/${method.toLowerCase()}`
   if (status >= 400) return ajv.compile({ $ref: 'contract#/components/schemas/Error' })
-  const responses = (
-    document as { paths: Record<string, Record<string, { responses: Record<string, { $ref?: string }> }>> }
-  ).paths[template]?.[method.toLowerCase()]?.responses
-  const declared = responses?.[status]
+  const declared = contract.paths[template]?.[method.toLowerCase()]?.responses[status]
   expect(declared, `${method} ${template} may not answer ${status}`).toBeDefined()
   const base = declared?.$ref ? `contract${declared.$ref}` : `${operation}/responses/${status}`
   return ajv.compile({ $ref: `${base}/content/${pointer('application/json')}/schema` })
@@ -85,6 +90,8 @@ async function call<T>(
     body: isForm || body === undefined ? body : JSON.stringify(body),
   })
   rememberCookies(response)
+  const operation = template ?? url.replace(/\?.*/, '')
+  if (status !== 401) called.add(`${method} ${operation}`)
   const text = await response.text()
   expect(response.status, `${method} ${url}: ${text.slice(0, 500)}`).toBe(status)
   if (status === 204) {
@@ -92,7 +99,7 @@ async function call<T>(
     return undefined as T
   }
   const data = JSON.parse(text) as T
-  const validate = schemaFor(template ?? url.replace(/\?.*/, ''), method, status)
+  const validate = schemaFor(operation, method, status)
   expect(validate(data), `${method} ${url}: ${ajv.errorsText(validate.errors)}`).toBe(true)
   return data
 }
@@ -197,6 +204,20 @@ describe('a signed-in administrator', () => {
     expect(await pick(me.accent_color)).toEqual(me)
   })
 
+  it('does not change the password without the current one', async () => {
+    const { error } = await call<{ error: { fields: object } }>('PUT', '/auth/password', 422, {
+      body: { current_password: `${PASSWORD}-wrong`, password: `${PASSWORD}-new` },
+    })
+    expect(error.fields).toHaveProperty('current_password')
+  })
+
+  it('adds up the product report', async () => {
+    const report = await call<ProductReport>('GET', '/reports/products?group_by=status', 200)
+    const sum = report.rows.reduce((total, row) => total + row.products, 0)
+    expect(report.totals.products).toBe(sum)
+    await call('GET', '/reports/products?group_by=no_such_group', 422)
+  })
+
   it('creates, finds, sorts, changes and deletes a product', async () => {
     const template = '/products/{id}'
     const { data: created } = await call<{ data: Product }>('POST', '/products', 201, { body: product() })
@@ -234,6 +255,9 @@ describe('a signed-in administrator', () => {
   it('lists what one account did', async () => {
     const { data } = await call<{ data: Activity[] }>('GET', `/activity?user_id=${me.id}`, 200)
     expect(new Set(data.map(({ user }) => user?.id))).toEqual(new Set([me.id]))
+    const template = '/activity/{id}'
+    const one = await call<{ data: Activity }>('GET', `/activity/${data[0]?.id}`, 200, { template })
+    expect(one.data).toEqual(data[0])
   })
 
   it('names every wrong field of a product', async () => {
@@ -266,6 +290,7 @@ describe('a signed-in administrator', () => {
       const file = await fetch(`${API_URL}/transfers/${started.id}/download`, {
         headers: { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') },
       })
+      called.add('GET /transfers/{id}/download')
       expect(file.status).toBe(200)
       expect(file.headers.get('Content-Disposition')).toMatch(/^attachment/)
       expect((await file.arrayBuffer()).byteLength).toBeGreaterThan(0)
@@ -300,6 +325,8 @@ describe('a signed-in administrator', () => {
     }
     const { data: user } = await call<{ data: User }>('POST', '/users', 201, { body: userBody })
     expect(user.roles).toEqual([{ id: role.id, name: role.name }])
+    const stored = await call<{ data: User }>('GET', `/users/${user.id}`, 200, { template: '/users/{id}' })
+    expect(stored.data).toEqual(user)
     const taken = await call<{ error: { fields: object } }>('POST', '/users', 422, { body: userBody })
     expect(taken.error.fields).toHaveProperty('email')
 
@@ -325,7 +352,10 @@ describe('a signed-in administrator', () => {
   })
 
   it('reads its notifications', async () => {
-    await call('GET', '/notifications', 200)
+    const { data } = await call<{ data: { id: string }[] }>('GET', '/notifications', 200)
+    const template = '/notifications/{id}/read'
+    for (const { id } of data.slice(0, 1)) await call('POST', `/notifications/${id}/read`, 204, { template })
+    await call('POST', '/notifications/999999999/read', 404, { template })
     await call('POST', '/notifications/read-all', 204)
     expect((await call<{ unread: number }>('GET', '/notifications', 200)).unread).toBe(0)
   })
@@ -333,4 +363,13 @@ describe('a signed-in administrator', () => {
 
 describe('after signing out', () => {
   it('is a guest again', () => call('GET', '/auth/me', 401))
+
+  it('leaves no operation of the contract unchecked', () => {
+    const operations = Object.entries(contract.paths).flatMap(([url, methods]) =>
+      Object.keys(methods)
+        .filter((name) => name !== 'parameters')
+        .map((name) => `${name.toUpperCase()} ${url}`),
+    )
+    expect(operations.filter((name) => !called.has(name))).toEqual(NOT_CHECKED)
+  })
 })

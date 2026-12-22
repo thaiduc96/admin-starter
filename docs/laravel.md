@@ -138,6 +138,8 @@ PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8000 -t public server.php   # hoặc p
 cd admin-ui && npm run dev
 ```
 
+`php -S` không đưa biến môi trường vào `$_ENV` và `$_SERVER`, nên Laravel không thấy những biến đọc từ đó, như `LARAVEL_STORAGE_PATH`. Nếu cần, chạy `php -d variables_order=EGPCS -S ...`.
+
 Trong `admin-ui/.env.development.local`: `VITE_API_MOCK=false` và `API_PROXY_TARGET=http://127.0.0.1:8000`.
 
 ## Kiểm tra trong CI

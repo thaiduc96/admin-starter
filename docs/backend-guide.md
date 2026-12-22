@@ -137,4 +137,4 @@ npm run test:contract
 
 Bộ test gọi API thật và đối chiếu từng câu trả lời với hợp đồng. Nó **tạo và xóa dữ liệu**, nên chỉ chạy với cơ sở dữ liệu thử nghiệm. Tài khoản dùng để chạy cần có đủ quyền. Nếu cookie phiên có `Secure`, bộ test vẫn gửi được qua `http`.
 
-Nên chạy lệnh này trong CI của backend. Bộ test chưa kiểm tra luồng đăng nhập Microsoft, giới hạn số lần đăng nhập sai, việc hủy phiên khi khóa tài khoản, báo cáo, ảnh đại diện, đọc một người dùng hay một dòng nhật ký, và đánh dấu đọc từng thông báo; backend cần tự test các phần đó.
+Nên chạy lệnh này trong CI của backend. Bộ test gọi mọi endpoint, trừ chuyển hướng sang Microsoft. Nó chưa kiểm tra luồng đăng nhập Microsoft, việc đổi mật khẩu thành công (để không làm hỏng tài khoản dùng để test), giới hạn số lần đăng nhập sai, việc hủy phiên khi khóa tài khoản và ảnh đại diện; backend cần tự test các phần đó.

@@ -45,7 +45,7 @@ Ví dụ thêm màn hình "Đơn hàng" (`orders`), chép từ màn hình mẫu 
 
 7. **Chữ.** Thêm vào `src/locales/vi.ts` trước. TypeScript sẽ báo lỗi cho tới khi `en.ts` có đủ.
 
-8. **Kiểm tra.** Thêm test vào `src/test/` và `contract/conformance.test.ts`, rồi chạy `npm run check`.
+8. **Kiểm tra.** Thêm test vào `src/test/` và `contract/conformance.test.ts`, rồi chạy `npm run check`. Endpoint nào có trong hợp đồng mà bộ test hợp đồng chưa gọi thì `npm run check` báo lỗi.
 
 ## Thành phần dùng chung
 
