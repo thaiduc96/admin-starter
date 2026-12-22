@@ -1,6 +1,5 @@
 import { EyeIcon, PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
 import { getRouteApi } from '@tanstack/react-router'
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { Role } from '@/api/types'
@@ -15,7 +14,8 @@ import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useDeleteRole, useRoles } from './api'
+import { useCloseOnError } from '@/lib/use-close-on-error'
+import { useDeleteRole, useRoles, useStoredRole } from './api'
 import { RoleForm } from './role-form'
 
 interface RoleRowProps {
@@ -65,17 +65,18 @@ function RoleRow({ role, canManage, onOpen, onDelete }: RoleRowProps) {
 
 const route = getRouteApi('/app/roles')
 
-/** The role named by `?form=`; closes the form when the role is not there (any more). */
-function useRoleFromAddress(roles: Role[] | undefined, form: string | undefined, onMissing: () => void) {
-  const { t } = useTranslation()
-  const role = roles?.find(({ id }) => id === form)
-  const isMissing = roles !== undefined && form !== undefined && form !== NEW_RECORD && !role
-  useEffect(() => {
-    if (!isMissing) return
-    toast.error(t('errors.recordNotFound'))
-    onMissing()
-  }, [isMissing, onMissing, t])
-  return role
+/** The form named by `?form=`, so a link can open it and the back button closes it. */
+function RoleFormFromAddress({ form, onClose }: { form: string | undefined; onClose: () => void }) {
+  const isNew = form === NEW_RECORD
+  const canManage = useCan('roles.manage')
+  const { data: role, error } = useStoredRole(isNew ? undefined : form)
+
+  useCloseOnError(error, onClose)
+
+  if (isNew) return canManage ? <RoleForm onClose={onClose} /> : null
+  return role && form ? (
+    <RoleForm key={role.id} role={role} readOnly={!canManage || role.is_system} onClose={onClose} />
+  ) : null
 }
 
 export function RolesPage() {
@@ -83,7 +84,6 @@ export function RolesPage() {
   const { data: roles, error, refetch } = useRoles()
   const { form } = route.useSearch()
   const { openForm, close: closeForm } = usePanels()
-  const openRole = useRoleFromAddress(roles, form, closeForm)
   const canManage = useCan('roles.manage')
   const confirm = useConfirm()
   const remove = useDeleteRole()
@@ -137,15 +137,7 @@ export function RolesPage() {
           </ul>
         )}
       </div>
-      {form === NEW_RECORD && canManage && <RoleForm onClose={closeForm} />}
-      {openRole && (
-        <RoleForm
-          key={openRole.id}
-          role={openRole}
-          readOnly={!canManage || openRole.is_system}
-          onClose={closeForm}
-        />
-      )}
+      <RoleFormFromAddress form={form} onClose={closeForm} />
     </>
   )
 }

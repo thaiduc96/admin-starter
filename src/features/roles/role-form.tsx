@@ -38,7 +38,7 @@ export function RoleForm({
   onClose: () => void
 }) {
   const { t } = useTranslation()
-  const save = useSaveRole(role?.id)
+  const save = useSaveRole(role)
   const form = useForm<RoleValues>({
     resolver: zodResolver(roleSchema(t)),
     defaultValues: {

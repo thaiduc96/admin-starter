@@ -339,7 +339,7 @@ export interface paths {
         put?: never;
         /**
          * Create an account
-         * @description Permission: users.manage
+         * @description Permission: users.manage. A role with permissions you do not have cannot be given (409).
          */
         post: operations["createUser"];
         delete?: never;
@@ -364,13 +364,14 @@ export interface paths {
         get: operations["getUser"];
         /**
          * Update an account
-         * @description Permission: users.manage. A null password keeps the current one. Nobody can lock their own account (409).
+         * @description Permission: users.manage. A null password keeps the current one. Nobody can lock their own account, give
+         *     a role with permissions they do not have, or change an account that has more permissions than they have (409).
          */
         put: operations["updateUser"];
         post?: never;
         /**
          * Delete an account
-         * @description Permission: users.manage. Nobody can delete their own account (409).
+         * @description Permission: users.manage. Nobody can delete their own account, or one that has more permissions than they have (409).
          */
         delete: operations["deleteUser"];
         options?: never;
@@ -393,7 +394,7 @@ export interface paths {
         put?: never;
         /**
          * Create a role
-         * @description Permission: roles.manage
+         * @description Permission: roles.manage. Permissions you do not have cannot be given (409).
          */
         post: operations["createRole"];
         delete?: never;
@@ -414,7 +415,8 @@ export interface paths {
         get?: never;
         /**
          * Update a role
-         * @description Permission: roles.manage. A system role cannot change (409).
+         * @description Permission: roles.manage. A system role cannot change, and permissions you do not have cannot be added or
+         *     taken away (409).
          */
         put: operations["updateRole"];
         post?: never;
@@ -640,6 +642,12 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /**
+         * Format: date-time
+         * @description `updated_at` of the record when the form was opened. When somebody has changed the record since then,
+         *     the update is refused (409). Ignored when a record is created.
+         */
+        SeenUpdatedAt: string;
         ProductInput: {
             sku: string;
             name: string;
@@ -649,6 +657,7 @@ export interface components {
             stock: number;
             description: string | null;
             image_id: string | null;
+            seen_updated_at?: components["schemas"]["SeenUpdatedAt"];
         };
         FileInput: {
             /** Format: binary */
@@ -700,6 +709,11 @@ export interface components {
             last_login_at: string | null;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description Not changed by a sign-in
+             */
+            updated_at: string;
         };
         UserInput: {
             name: string;
@@ -709,6 +723,7 @@ export interface components {
             role_ids: string[];
             /** @description On create, null for an account that only signs in with Microsoft. On update, null keeps the current one. */
             password: string | null;
+            seen_updated_at?: components["schemas"]["SeenUpdatedAt"];
         };
         RoleRef: {
             id: string;
@@ -721,11 +736,17 @@ export interface components {
             is_system: boolean;
             permissions: components["schemas"]["Permission"][];
             users_count: number;
+            /**
+             * Format: date-time
+             * @description Also changed with the permissions
+             */
+            updated_at: string;
         };
         RoleInput: {
             name: string;
             description: string | null;
             permissions: components["schemas"]["Permission"][];
+            seen_updated_at?: components["schemas"]["SeenUpdatedAt"];
         };
         /** @enum {string} */
         ActivityAction: "created" | "updated" | "deleted" | "imported" | "exported" | "signed_in";
@@ -1115,6 +1136,7 @@ export interface operations {
         responses: {
             200: components["responses"]["Product"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
@@ -1348,6 +1370,7 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["User"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
@@ -1449,6 +1472,7 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["Role"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };

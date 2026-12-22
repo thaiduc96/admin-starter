@@ -168,6 +168,40 @@ function validateRole(input: RoleInput, id?: string): Fields {
   return fields
 }
 
+/** The answer to an edit of a record that changed after its form was opened, or nothing. */
+function refusedStaleEdit(seen: string | undefined, updated_at: string) {
+  if (!seen || Date.parse(seen) === Date.parse(updated_at)) return undefined
+  if (Number.isNaN(Date.parse(seen))) return invalid({ seen_updated_at: ['Thời điểm không hợp lệ.'] })
+  return failure(
+    'conflict',
+    'Có người vừa thay đổi dữ liệu này sau khi bạn mở. Hãy đóng rồi mở lại để xem bản mới nhất trước khi sửa.',
+  )
+}
+
+/** The answer when any of these permissions is one the actor does not have, or nothing. */
+function refusedBeyond(actor: MockUser, permissions: Permission[], message: string) {
+  const own = permissionsOf(actor)
+  return permissions.every((name) => own.includes(name)) ? undefined : failure('conflict', message)
+}
+
+/** Nobody gives a permission they do not have, nor takes one away. */
+const refusedRole = (actor: MockUser, before: Permission[], after: Permission[]) =>
+  refusedBeyond(
+    actor,
+    ALL_PERMISSIONS.filter((name) => before.includes(name) !== after.includes(name)),
+    'Bạn chỉ có thể thêm hoặc bỏ những quyền mà chính bạn đang có.',
+  )
+
+const refusedRolesOf = (actor: MockUser, before: string[], after: string[]) =>
+  refusedBeyond(
+    actor,
+    permissionsOf({ role_ids: after.filter((id) => !before.includes(id)) }),
+    'Bạn chỉ có thể gán những vai trò không có nhiều quyền hơn bạn.',
+  )
+
+const refusedAccount = (actor: MockUser, user: MockUser) =>
+  refusedBeyond(actor, permissionsOf(user), 'Tài khoản này có nhiều quyền hơn bạn.')
+
 function changedFields(before: Product, after: Product) {
   return (['sku', 'name', 'category', 'status', 'price', 'stock', 'description'] as const)
     .filter((field) => before[field] !== after[field])
@@ -317,6 +351,7 @@ const auth = [
       if (input.name !== undefined) user.name = input.name.trim()
       if (input.accent_color !== undefined) user.accent_color = input.accent_color
       if (input.avatar_id !== undefined) user.avatar_url = avatar?.url ?? null
+      user.updated_at = new Date().toISOString()
       return HttpResponse.json({ data: toMe(user) })
     }),
   ),
@@ -432,6 +467,8 @@ const products = [
       const input = (await request.json()) as ProductInput
       const fields = validateProduct(input, before.id)
       if (hasErrors(fields)) return invalid(fields)
+      const refusal = refusedStaleEdit(input.seen_updated_at, before.updated_at)
+      if (refusal) return refusal
       const after: Product = { ...before, ...toProductFields(input), updated_at: new Date().toISOString() }
       db.products[index] = after
       logActivity({
@@ -527,16 +564,14 @@ const administration = [
   ),
   http.post(
     url('/users'),
-    guarded(['users.manage'], async ({ request }) => {
-      const input = (await request.json()) as UserInput
+    guarded(['users.manage'], async ({ request, user: self }) => {
+      const { seen_updated_at: _seen, ...input } = (await request.json()) as UserInput
       const fields = validateUser(input)
       if (hasErrors(fields)) return invalid(fields)
-      const user: MockUser = {
-        id: newId(),
-        ...input,
-        last_login_at: null,
-        created_at: new Date().toISOString(),
-      }
+      const refusal = refusedRolesOf(self, [], input.role_ids)
+      if (refusal) return refusal
+      const now = new Date().toISOString()
+      const user: MockUser = { id: newId(), ...input, last_login_at: null, created_at: now, updated_at: now }
       db.users.unshift(user)
       logActivity({ action: 'created', subject_type: 'user', subject_label: user.name })
       return HttpResponse.json({ data: toUser(user) }, { status: 201 })
@@ -554,12 +589,20 @@ const administration = [
     guarded(['users.manage'], async ({ request, params, user: self }) => {
       const user = db.users.find(({ id }) => id === params.id)
       if (!user) return failure('not_found')
-      const input = (await request.json()) as UserInput
+      const { seen_updated_at, ...input } = (await request.json()) as UserInput
       if (user.id === self.id && input.status === 'locked')
         return failure('conflict', 'Bạn không thể khóa tài khoản của chính mình.')
       const fields = validateUser(input, user.id)
       if (hasErrors(fields)) return invalid(fields)
-      Object.assign(user, input, { password: input.password || user.password })
+      const refusal =
+        refusedAccount(self, user) ??
+        refusedStaleEdit(seen_updated_at, user.updated_at) ??
+        refusedRolesOf(self, user.role_ids, input.role_ids)
+      if (refusal) return refusal
+      Object.assign(user, input, {
+        password: input.password || user.password,
+        updated_at: new Date().toISOString(),
+      })
       logActivity({ action: 'updated', subject_type: 'user', subject_label: user.name })
       return HttpResponse.json({ data: toUser(user) })
     }),
@@ -570,6 +613,8 @@ const administration = [
       const user = db.users.find(({ id }) => id === params.id)
       if (!user) return failure('not_found')
       if (user.id === self.id) return failure('conflict', 'Bạn không thể xóa tài khoản của chính mình.')
+      const refusal = refusedAccount(self, user)
+      if (refusal) return refusal
       db.users = db.users.filter(({ id }) => id !== user.id)
       logActivity({ action: 'deleted', subject_type: 'user', subject_label: user.name })
       return noContent()
@@ -581,11 +626,13 @@ const administration = [
   ),
   http.post(
     url('/roles'),
-    guarded(['roles.manage'], async ({ request }) => {
-      const input = (await request.json()) as RoleInput
+    guarded(['roles.manage'], async ({ request, user }) => {
+      const { seen_updated_at: _seen, ...input } = (await request.json()) as RoleInput
       const fields = validateRole(input)
       if (hasErrors(fields)) return invalid(fields)
-      const role = { id: newId(), is_system: false, ...input }
+      const refusal = refusedRole(user, [], input.permissions)
+      if (refusal) return refusal
+      const role = { id: newId(), is_system: false, ...input, updated_at: new Date().toISOString() }
       db.roles.push(role)
       logActivity({ action: 'created', subject_type: 'role', subject_label: role.name })
       return HttpResponse.json({ data: toRole(role) }, { status: 201 })
@@ -593,14 +640,18 @@ const administration = [
   ),
   http.put(
     url('/roles/:id'),
-    guarded(['roles.manage'], async ({ request, params }) => {
+    guarded(['roles.manage'], async ({ request, params, user }) => {
       const role = db.roles.find(({ id }) => id === params.id)
       if (!role) return failure('not_found')
       if (role.is_system) return failure('conflict', 'Không sửa được vai trò mặc định.')
-      const input = (await request.json()) as RoleInput
+      const { seen_updated_at, ...input } = (await request.json()) as RoleInput
       const fields = validateRole(input, role.id)
       if (hasErrors(fields)) return invalid(fields)
-      Object.assign(role, input)
+      const refusal =
+        refusedStaleEdit(seen_updated_at, role.updated_at) ??
+        refusedRole(user, role.permissions, input.permissions)
+      if (refusal) return refusal
+      Object.assign(role, input, { updated_at: new Date().toISOString() })
       logActivity({ action: 'updated', subject_type: 'role', subject_label: role.name })
       return HttpResponse.json({ data: toRole(role) })
     }),

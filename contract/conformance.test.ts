@@ -4,7 +4,17 @@ import { Ajv2020 } from 'ajv/dist/2020'
 import addFormats from 'ajv-formats'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import type { Activity, Me, Product, ProductInput, ProductReport, Role, Transfer, User } from '@/api/types'
+import type {
+  Activity,
+  Me,
+  Product,
+  ProductInput,
+  ProductReport,
+  Role,
+  Transfer,
+  User,
+  UserInput,
+} from '@/api/types'
 
 /**
  * Checks a backend against contract/openapi.yaml and the rules of docs/backend-guide.md.
@@ -19,6 +29,8 @@ const EMAIL = process.env.API_EMAIL ?? 'admin@example.test'
 const PASSWORD = process.env.API_PASSWORD ?? 'password'
 const TRANSFER_TIMEOUT_MS = 60_000
 const POLL_MS = 100
+/** When nobody can have seen a record of this run. */
+const LONG_AGO = '2020-01-01T00:00:00Z'
 
 const run = Date.now().toString(36)
 const PNG = Uint8Array.from(
@@ -104,10 +116,8 @@ async function call<T>(
   return data
 }
 
-const login = () =>
-  call<{ data: Me }>('POST', '/auth/login', 200, {
-    body: { email: EMAIL, password: PASSWORD, remember: false },
-  })
+const login = (email = EMAIL, password = PASSWORD) =>
+  call<{ data: Me }>('POST', '/auth/login', 200, { body: { email, password, remember: false } })
 
 const product = (values: Partial<ProductInput> = {}): ProductInput => ({
   sku: `CT-${run}`,
@@ -118,6 +128,15 @@ const product = (values: Partial<ProductInput> = {}): ProductInput => ({
   stock: 5,
   description: null,
   image_id: null,
+  ...values,
+})
+
+const account = (values: Partial<UserInput> = {}): UserInput => ({
+  name: `User ${run}`,
+  email: `${run}@example.test`,
+  status: 'active',
+  role_ids: [],
+  password: null,
   ...values,
 })
 
@@ -318,13 +337,7 @@ describe('a signed-in administrator', () => {
   it('manages roles and users, and protects the ones in use', async () => {
     const roleBody = { name: `Role ${run}`, description: null, permissions: ['products.view'] }
     const { data: role } = await call<{ data: Role }>('POST', '/roles', 201, { body: roleBody })
-    const userBody = {
-      name: `User ${run}`,
-      email: `${run}@example.test`,
-      status: 'active',
-      role_ids: [role.id],
-      password: null,
-    }
+    const userBody = account({ role_ids: [role.id] })
     const { data: user } = await call<{ data: User }>('POST', '/users', 201, { body: userBody })
     expect(user.roles).toEqual([{ id: role.id, name: role.name }])
     const stored = await call<{ data: User }>('GET', `/users/${user.id}`, 200, { template: '/users/{id}' })
@@ -341,6 +354,59 @@ describe('a signed-in administrator', () => {
     await call('DELETE', `/users/${user.id}`, 204, { template: '/users/{id}' })
     await call('PUT', `/roles/${role.id}`, 200, { ...roleUrl, body: { ...roleBody, permissions: [] } })
     await call('DELETE', `/roles/${role.id}`, 204, roleUrl)
+  })
+
+  it.each<[string, object]>([
+    ['/products', product({ sku: `CT-${run}-seen` })],
+    ['/users', account({ email: `${run}-seen@example.test` })],
+    ['/roles', { name: `Role ${run} seen`, description: null, permissions: ['products.view'] }],
+  ])('refuses an edit in %s once the record has changed', async (area, body) => {
+    const { data: record } = await call<{ data: { id: string; updated_at: string } }>('POST', area, 201, {
+      body,
+    })
+    const template = `${area}/{id}`
+    const update = (seen_updated_at: string, status: number) =>
+      call('PUT', `${area}/${record.id}`, status, { template, body: { ...body, seen_updated_at } })
+    await update(LONG_AGO, 409)
+    await update('yesterday', 422)
+    await update(record.updated_at, 200)
+    await call('DELETE', `${area}/${record.id}`, 204, { template })
+  })
+
+  it('gives and takes only permissions it has itself', async () => {
+    const roleUrl = { template: '/roles/{id}' }
+    const createRole = async (name: string, permissions: string[]) =>
+      (
+        await call<{ data: Role }>('POST', '/roles', 201, {
+          body: { name: `Role ${run} ${name}`, description: null, permissions },
+        })
+      ).data
+    const own = await createRole('own', ['roles.view', 'roles.manage', 'users.view', 'users.manage'])
+    const stronger = await createRole('stronger', ['roles.view', 'products.view'])
+    const password = `Contract-${run}`
+    const body = account({ email: `${run}-limited@example.test`, role_ids: [own.id], password })
+    const { data: limited } = await call<{ data: User }>('POST', '/users', 201, { body })
+    const strongBody = account({ email: `${run}-strong@example.test`, role_ids: [stronger.id] })
+    const { data: strong } = await call<{ data: User }>('POST', '/users', 201, { body: strongBody })
+
+    await login(body.email, password)
+    const changeRole = (permissions: string[], status: number) =>
+      call('PUT', `/roles/${stronger.id}`, status, {
+        ...roleUrl,
+        body: { name: stronger.name, description: null, permissions },
+      })
+    await changeRole(['roles.view'], 409)
+    await changeRole(['roles.view', 'products.view', 'products.delete'], 409)
+    await changeRole(['roles.view', 'products.view', 'users.view'], 200)
+    const userUrl = { template: '/users/{id}' }
+    await call('PUT', `/users/${strong.id}`, 409, { ...userUrl, body: { ...strongBody, password } })
+    await call('DELETE', `/users/${strong.id}`, 409, userUrl)
+    const raised = { ...body, role_ids: [own.id, stronger.id] }
+    await call('PUT', `/users/${limited.id}`, 409, { ...userUrl, body: raised })
+
+    await login()
+    for (const { id } of [limited, strong]) await call('DELETE', `/users/${id}`, 204, userUrl)
+    for (const { id } of [own, stronger]) await call('DELETE', `/roles/${id}`, 204, roleUrl)
   })
 
   it('cannot change a system role, nor lock or delete itself', async () => {

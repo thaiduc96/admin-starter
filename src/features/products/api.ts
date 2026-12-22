@@ -3,6 +3,7 @@ import { api, multipart, unwrap } from '@/api/client'
 import type { Product, ProductInput, StoredFile } from '@/api/types'
 import { uploadImage } from '@/api/upload'
 import { deleteInBatches } from '@/components/data-table/selection'
+import { READ_FOR_FORM } from '@/lib/read-for-form'
 import type { ImageValue } from '@/components/form/image-value'
 import type { ProductListSearch } from './search'
 
@@ -20,14 +21,12 @@ export const useProducts = (query: ProductListSearch) =>
 export const readProduct = async (id: string) =>
   (await unwrap(api.GET('/products/{id}', { params: { path: { id } } }))).data
 
-/** For the form, which must start from what is stored now, never from an older copy. */
 export const useStoredProduct = (id: string | undefined) =>
   useQuery({
     queryKey: ['stored-product', id],
     enabled: id !== undefined,
-    gcTime: 0,
-    staleTime: Infinity,
     queryFn: () => readProduct(id ?? ''),
+    ...READ_FOR_FORM,
   })
 
 /** Reads again what a product change shows up in. The products that are gone are not asked for, but forgotten. */
@@ -46,7 +45,7 @@ function useRefresh() {
 }
 
 /** What the form holds: the fields of the contract, with a new picture not uploaded yet. */
-export type ProductChange = Omit<ProductInput, 'image_id'> & { image: ImageValue }
+export type ProductChange = Omit<ProductInput, 'image_id' | 'seen_updated_at'> & { image: ImageValue }
 
 async function imageIdOf({ file, isRemoved }: ImageValue, current: StoredFile | null | undefined) {
   if (file) return (await uploadImage(file)).id
@@ -59,7 +58,8 @@ export function useSaveProduct(product: Product | undefined) {
   return useMutation({
     meta: { showsFieldErrors: true },
     mutationFn: async ({ image, ...fields }: ProductChange) => {
-      const body = { ...fields, image_id: await imageIdOf(image, product?.image) }
+      const image_id = await imageIdOf(image, product?.image)
+      const body = { ...fields, image_id, seen_updated_at: product?.updated_at }
       return unwrap(
         product
           ? api.PUT('/products/{id}', { params: { path: { id: product.id } }, body })

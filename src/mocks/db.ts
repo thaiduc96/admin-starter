@@ -51,7 +51,7 @@ export const ALL_PERMISSIONS: Permission[] = [
 export const PRODUCT_STATUSES: ProductStatus[] = ['draft', 'active', 'discontinued']
 export const PRODUCT_CATEGORIES: ProductCategory[] = ['lighting', 'switch', 'cable', 'fan', 'appliance']
 
-const STORAGE_KEY = 'mock-api-v2'
+const STORAGE_KEY = 'mock-api-v3'
 const OLDER_NOTIFICATIONS = 26
 const PRODUCT_COUNT = 128
 const MODELS: Record<ProductCategory, string[]> = {
@@ -105,6 +105,7 @@ function seedUsers(): MockUser[] {
     password: null,
     last_login_at: index === 6 ? null : hoursAgo(index * 9 + 2),
     created_at: hoursAgo(900 + index * 40),
+    updated_at: hoursAgo(900 + index * 40),
   }))
   return [
     {
@@ -116,6 +117,7 @@ function seedUsers(): MockUser[] {
       password: 'password',
       last_login_at: hoursAgo(1),
       created_at: hoursAgo(2000),
+      updated_at: hoursAgo(2000),
     },
     {
       id: '2',
@@ -126,6 +128,7 @@ function seedUsers(): MockUser[] {
       password: 'password',
       last_login_at: hoursAgo(30),
       created_at: hoursAgo(1500),
+      updated_at: hoursAgo(1500),
     },
     ...staff,
   ]
@@ -148,6 +151,7 @@ function seed(): Database {
         description: 'Toàn quyền trên hệ thống',
         is_system: true,
         permissions: ALL_PERMISSIONS,
+        updated_at: hoursAgo(2000),
       },
       {
         id: '2',
@@ -155,8 +159,16 @@ function seed(): Database {
         description: 'Quản lý sản phẩm, nhập và xuất dữ liệu',
         is_system: false,
         permissions: ALL_PERMISSIONS.filter((name) => /^(products|transfers|reports)/.test(name)),
+        updated_at: hoursAgo(1900),
       },
-      { id: '3', name: 'Chỉ xem', description: null, is_system: false, permissions: ['products.view'] },
+      {
+        id: '3',
+        name: 'Chỉ xem',
+        description: null,
+        is_system: false,
+        permissions: ['products.view'],
+        updated_at: hoursAgo(1900),
+      },
     ],
     transfers: [
       {
@@ -295,9 +307,10 @@ export const newId = () => String(db.nextId++)
 
 export const currentUser = () => db.users.find((user) => user.id === db.sessionUserId) ?? null
 
-const rolesOf = (user: MockUser) => db.roles.filter((role) => user.role_ids.includes(role.id))
+const rolesOf = (user: Pick<MockUser, 'role_ids'>) =>
+  db.roles.filter((role) => user.role_ids.includes(role.id))
 
-export const permissionsOf = (user: MockUser) => [
+export const permissionsOf = (user: Pick<MockUser, 'role_ids'>) => [
   ...new Set(rolesOf(user).flatMap((role) => role.permissions)),
 ]
 
@@ -329,7 +342,7 @@ export const toRole = (role: MockRole): Role => ({
   users_count: db.users.filter((user) => user.role_ids.includes(role.id)).length,
 })
 
-export function toProductFields({ image_id, ...input }: ProductInput) {
+export function toProductFields({ image_id, seen_updated_at: _seen, ...input }: ProductInput) {
   return { ...input, image: db.files.find((file) => file.id === image_id) ?? null }
 }
 

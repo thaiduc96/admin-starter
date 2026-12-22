@@ -89,7 +89,7 @@ function UserForm({ user }: { user?: User }) {
   const { t } = useTranslation()
   const me = useMe()
   const navigate = useNavigate()
-  const save = useSaveUser(user?.id)
+  const save = useSaveUser(user)
   const form = useForm<UserValues>({
     resolver: zodResolver(userSchema(t)),
     defaultValues: {

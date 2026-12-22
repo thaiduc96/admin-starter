@@ -1,11 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap } from '@/api/client'
-import type { RoleInput } from '@/api/types'
+import { api, ApiError, unwrap } from '@/api/client'
+import type { Role, RoleInput } from '@/api/types'
+import i18n from '@/app/i18n'
+import { READ_FOR_FORM } from '@/lib/read-for-form'
 
 const ROLES_KEY = ['roles']
 
-export const useRoles = () =>
-  useQuery({ queryKey: ROLES_KEY, queryFn: async () => (await unwrap(api.GET('/roles'))).data })
+const readRoles = async () => (await unwrap(api.GET('/roles'))).data
+
+export const useRoles = () => useQuery({ queryKey: ROLES_KEY, queryFn: readRoles })
+
+/** The API has no address for one role, so the form reads them all again. */
+export const useStoredRole = (id: string | undefined) =>
+  useQuery({
+    queryKey: ['stored-role', id],
+    enabled: id !== undefined,
+    queryFn: async () => {
+      const role = (await readRoles()).find((candidate) => candidate.id === id)
+      if (!role) throw new ApiError(404, 'not_found', i18n.t('errors.recordNotFound'))
+      return role
+    },
+    ...READ_FOR_FORM,
+  })
 
 /** A changed role may change what the signed-in user can do, and the names on the user list. */
 function useRefresh() {
@@ -18,16 +34,19 @@ function useRefresh() {
     )
 }
 
-export function useSaveRole(id: string | undefined) {
+/** Creates a role, or changes the given one. */
+export function useSaveRole(role: Role | undefined) {
   const refresh = useRefresh()
   return useMutation({
     meta: { showsFieldErrors: true },
-    mutationFn: (body: RoleInput) =>
-      unwrap(
-        id === undefined
-          ? api.POST('/roles', { body })
-          : api.PUT('/roles/{id}', { params: { path: { id } }, body }),
-      ),
+    mutationFn: (input: RoleInput) => {
+      const body = { ...input, seen_updated_at: role?.updated_at }
+      return unwrap(
+        role
+          ? api.PUT('/roles/{id}', { params: { path: { id: role.id } }, body })
+          : api.POST('/roles', { body }),
+      )
+    },
     onSuccess: refresh,
   })
 }

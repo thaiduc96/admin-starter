@@ -202,6 +202,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Product' }
         '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
     delete:
@@ -366,12 +367,13 @@ paths:
       tags: [Users]
       operationId: createUser
       summary: Create an account
-      description: 'Permission: users.manage'
+      description: 'Permission: users.manage. A role with permissions you do not have cannot be given (409).'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/UserInput' } } }
       responses:
         '201': { $ref: '#/components/responses/User' }
+        '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /users/{id}:
@@ -389,7 +391,9 @@ paths:
       tags: [Users]
       operationId: updateUser
       summary: Update an account
-      description: 'Permission: users.manage. A null password keeps the current one. Nobody can lock their own account (409).'
+      description: |
+        Permission: users.manage. A null password keeps the current one. Nobody can lock their own account, give
+        a role with permissions they do not have, or change an account that has more permissions than they have (409).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/UserInput' } } }
@@ -403,7 +407,7 @@ paths:
       tags: [Users]
       operationId: deleteUser
       summary: Delete an account
-      description: 'Permission: users.manage. Nobody can delete their own account (409).'
+      description: 'Permission: users.manage. Nobody can delete their own account, or one that has more permissions than they have (409).'
       responses:
         '204': { description: Deleted }
         '409': { $ref: '#/components/responses/Error' }
@@ -429,12 +433,13 @@ paths:
       tags: [Roles]
       operationId: createRole
       summary: Create a role
-      description: 'Permission: roles.manage'
+      description: 'Permission: roles.manage. Permissions you do not have cannot be given (409).'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/RoleInput' } } }
       responses:
         '201': { $ref: '#/components/responses/Role' }
+        '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /roles/{id}:
@@ -443,7 +448,9 @@ paths:
       tags: [Roles]
       operationId: updateRole
       summary: Update a role
-      description: 'Permission: roles.manage. A system role cannot change (409).'
+      description: |
+        Permission: roles.manage. A system role cannot change, and permissions you do not have cannot be added or
+        taken away (409).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/RoleInput' } } }
@@ -753,6 +760,12 @@ components:
         image: { oneOf: [{ $ref: '#/components/schemas/StoredFile' }, { type: 'null' }] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    SeenUpdatedAt:
+      type: string
+      format: date-time
+      description: |
+        `updated_at` of the record when the form was opened. When somebody has changed the record since then,
+        the update is refused (409). Ignored when a record is created.
     ProductInput:
       type: object
       required: [sku, name, category, status, price, stock, description, image_id]
@@ -765,6 +778,7 @@ components:
         stock: { type: integer, minimum: 0 }
         description: { type: [string, 'null'], maxLength: 2000 }
         image_id: { type: [string, 'null'] }
+        seen_updated_at: { $ref: '#/components/schemas/SeenUpdatedAt' }
     FileInput:
       type: object
       required: [file]
@@ -804,7 +818,7 @@ components:
     UserStatus: { type: string, enum: [active, locked] }
     User:
       type: object
-      required: [id, name, email, avatar_url, status, roles, last_login_at, created_at]
+      required: [id, name, email, avatar_url, status, roles, last_login_at, created_at, updated_at]
       properties:
         id: { type: string }
         name: { type: string }
@@ -814,6 +828,7 @@ components:
         roles: { type: array, items: { $ref: '#/components/schemas/RoleRef' } }
         last_login_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time, description: Not changed by a sign-in }
     UserInput:
       type: object
       required: [name, email, status, role_ids, password]
@@ -826,13 +841,14 @@ components:
           type: [string, 'null']
           minLength: 8
           description: On create, null for an account that only signs in with Microsoft. On update, null keeps the current one.
+        seen_updated_at: { $ref: '#/components/schemas/SeenUpdatedAt' }
     RoleRef:
       type: object
       required: [id, name]
       properties: { id: { type: string }, name: { type: string } }
     Role:
       type: object
-      required: [id, name, description, is_system, permissions, users_count]
+      required: [id, name, description, is_system, permissions, users_count, updated_at]
       properties:
         id: { type: string }
         name: { type: string }
@@ -840,6 +856,7 @@ components:
         is_system: { type: boolean }
         permissions: { type: array, items: { $ref: '#/components/schemas/Permission' } }
         users_count: { type: integer }
+        updated_at: { type: string, format: date-time, description: Also changed with the permissions }
     RoleInput:
       type: object
       required: [name, description, permissions]
@@ -847,6 +864,7 @@ components:
         name: { type: string, maxLength: 60 }
         description: { type: [string, 'null'], maxLength: 200 }
         permissions: { type: array, items: { $ref: '#/components/schemas/Permission' } }
+        seen_updated_at: { $ref: '#/components/schemas/SeenUpdatedAt' }
     ActivityAction: { type: string, enum: [created, updated, deleted, imported, exported, signed_in] }
     Activity:
       type: object
