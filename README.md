@@ -1,80 +1,119 @@
 # Admin Starter
 
-Khung trang quản trị dùng chung cho nhiều dự án. Giao diện là một ứng dụng React chạy riêng, nói chuyện với backend qua một hợp đồng API (`contract/openapi.yaml`), nên backend viết bằng Go, Rust, Ruby, PHP hay ngôn ngữ khác đều được.
+A template for admin front ends. It is a standalone React app that talks to its backend through one API contract, [`contract/openapi.yaml`](contract/openapi.yaml), so the backend can be written in Go, Rust, Ruby, PHP or anything else that speaks HTTP.
 
-## Chạy thử
+Built with React 19, TypeScript, Vite, TanStack Router and Query, Tailwind CSS and shadcn/ui.
 
-Cần Node 24 trở lên.
+## Quick start
+
+You need Node 24 or later. You do not need a backend: in development the API is mocked in the browser.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Mở địa chỉ hiện ra trong terminal. Không cần backend: API được giả lập ngay trong trình duyệt, dữ liệu mất khi đóng tab.
+Open the address printed in the terminal and sign in with one of the sample accounts:
 
-| Tài khoản             | Mật khẩu   | Quyền      |
-| --------------------- | ---------- | ---------- |
-| `admin@example.test`  | `password` | Toàn quyền |
-| `viewer@example.test` | `password` | Chỉ xem    |
+| Email                 | Password   | Access                       |
+| --------------------- | ---------- | ---------------------------- |
+| `admin@example.test`  | `password` | Everything                   |
+| `viewer@example.test` | `password` | Read-only access to products |
 
-## Có sẵn
+The interface starts in Vietnamese. To switch to English, use the user menu or the settings page. Changes to the sample data are lost when you close the tab.
 
-- Đăng nhập bằng mật khẩu và Microsoft, đổi mật khẩu, hồ sơ cá nhân có ảnh đại diện
-- Người dùng, vai trò, quyền, nhật ký thao tác
-- Bảng điều khiển với chỉ số và biểu đồ
-- Báo cáo mẫu: gộp nhóm, lọc theo ngày, biểu đồ, bảng có dòng tổng, xuất CSV, in
-- Trang thông báo: lọc chưa đọc, đánh dấu từng dòng hoặc tất cả
-- Màn hình mẫu "Sản phẩm": tìm, lọc, sắp xếp, phân trang, chọn nhiều, thêm, sửa, xóa, tải ảnh, nhập và xuất Excel chạy nền
-- Hai kiểu form mẫu: ngăn kéo (sản phẩm, vai trò) và cả trang (người dùng)
-- Tìm nhanh (⌘K hoặc Ctrl K), trang lỗi
-- Sáng và tối, tiếng Việt và tiếng Anh, dùng được trên điện thoại và máy tính bảng
-- Mỗi người tự chọn màu chính, màu được lưu theo tài khoản
+## What's included
 
-## Bắt đầu dự án mới
+- **Accounts:** password and Microsoft sign-in, password change, profile with avatar
+- **Administration:** users, roles, permissions and an activity log
+- **Dashboard:** key figures and charts
+- **Sample list screen (products):** search, filters, sorting, paging, bulk selection, image upload, and Excel import and export that run in the background
+- **Sample report:** grouping, date range, chart, table with totals, CSV export and printing
+- **Notifications:** unread filter, mark one or all as read
+- **Two form styles:** a side drawer (products, roles) and a full page (users)
+- **Navigation:** quick search with ⌘K or Ctrl K, and error pages
+- **Appearance:** light and dark themes, Vietnamese and English, layouts for phones and tablets, and a main colour that each user can choose and that is saved to their account
 
-1. Bấm **Use this template** trên GitHub, hoặc chạy lệnh dưới đây. Sau đó đổi `name` trong `package.json`.
+Microsoft sign-in needs a real backend, so the sample login page does not show it.
+
+## Start a new project
+
+1. Click **Use this template** on GitHub, or run the command below. Then change `name` in `package.json`.
 
    ```bash
-   gh repo create <tổ-chức>/<dự-án> --private --clone --template thaiduc96/admin-starter
+   gh repo create <org>/<project> --private --clone --template thaiduc96/admin-starter
    ```
 
-2. Đổi tên và màu mặc định trong `.env` (xem [docs/theming.md](docs/theming.md)).
-3. Viết backend theo [docs/backend-guide.md](docs/backend-guide.md).
-4. Thêm màn hình theo [docs/new-screen.md](docs/new-screen.md), rồi xóa phần sản phẩm mẫu.
-5. Đưa lên máy chủ theo [docs/deployment.md](docs/deployment.md).
+2. Set the app's name and default colour in `.env`. See [theming](docs/theming.md).
+3. Build a backend that follows the contract. See the [backend guide](docs/backend-guide.md).
+4. Add your own screens, then remove the sample products. See [adding a screen](docs/new-screen.md).
+5. Deploy it. See [deployment](docs/deployment.md).
 
-## Nối với backend thật khi lập trình
+The guides in `docs/` are in Vietnamese.
 
-Tạo `.env.local` (không được commit):
+## Connect a real backend
+
+Create `.env.development.local`, which git ignores:
 
 ```bash
 VITE_API_MOCK=false
 API_PROXY_TARGET=http://127.0.0.1:8000
 ```
 
-Mọi request tới `/api` sẽ được chuyển sang backend đó, nên cookie hoạt động như trên máy chủ thật.
+Plain `.env.local` is not enough: Vite gives `.env.development`, which turns the mock API on, priority over it.
 
-## Lệnh
+Restart `npm run dev`. The dev server now forwards every `/api` request to that backend. The browser sees a single origin, as in production, so session cookies work without CORS.
 
-| Lệnh                    | Việc                                                                |
-| ----------------------- | ------------------------------------------------------------------- |
-| `npm run dev`           | Chạy khi lập trình                                                  |
-| `npm run build`         | Tạo bản chạy thật trong `dist/`                                     |
-| `npm run check`         | Định dạng, lint, kiểm tra hợp đồng, kiểu dữ liệu và test (giống CI) |
-| `npm run format`        | Tự sửa định dạng                                                    |
-| `npm run api:types`     | Sinh lại `src/api/schema.d.ts` sau khi sửa hợp đồng                 |
-| `npm run test:contract` | Kiểm tra một backend có đúng hợp đồng không                         |
+To check that a backend follows the contract, run the contract tests against it:
 
-## Thư mục
+```bash
+API_URL=http://127.0.0.1:8000/api/v1 \
+API_EMAIL=admin@example.test API_PASSWORD=... \
+npm run test:contract
+```
+
+> [!WARNING]
+> These tests create and delete records. Run them only against a test database, with an account that has every permission.
+
+## Configuration
+
+The defaults are in `.env`. Override them in `.env.local` or in the build environment.
+
+| Variable            | Default         | Purpose                                                                |
+| ------------------- | --------------- | ---------------------------------------------------------------------- |
+| `VITE_APP_NAME`     | `Admin Starter` | Name shown in the app                                                  |
+| `VITE_ACCENT_COLOR` | `#f26524`       | Main colour until a user picks another                                 |
+| `VITE_BASE_PATH`    | `/`             | Folder the app is served from, with a slash at both ends               |
+| `VITE_API_URL`      | `/api/v1`       | Base URL of the API                                                    |
+| `VITE_API_MOCK`     | `false`         | `true` uses the mock API; `.env.development` sets it for `npm run dev` |
+| `API_PROXY_TARGET`  | not set         | Backend that the dev server forwards `/api` to                         |
+
+`VITE_*` values are built into the app and visible in the browser, so never put a secret in them. Never deploy a build made with `VITE_API_MOCK=true`: anyone could sign in with the sample accounts.
+
+## Commands
+
+| Command                 | What it does                                                                |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `npm run dev`           | Start the development server                                                |
+| `npm run build`         | Check types and build for production into `dist/`                           |
+| `npm run check`         | Check formatting, lint, contract and types, then run the tests; CI does too |
+| `npm run format`        | Fix formatting                                                              |
+| `npm test`              | Run all tests, with the contract tests against the mock API                 |
+| `npm run test:contract` | Run only the contract tests, against the mock API or a real backend         |
+| `npm run api:types`     | Regenerate `src/api/schema.d.ts` after changing the contract                |
+
+## Project structure
 
 ```text
-contract/          hợp đồng API và bộ test kiểm tra backend
-docs/              tài liệu
-src/api/           gọi API, kiểu dữ liệu sinh từ hợp đồng
-src/app/           router, đăng nhập và quyền, menu, màu, ngôn ngữ
-src/components/    thành phần dùng chung (ui/ là shadcn/ui)
-src/features/      mỗi màn hình một thư mục
-src/locales/       chữ tiếng Việt và tiếng Anh
-src/mocks/         API giả lập
+contract/          API contract and the tests that check a backend against it
+docker/            nginx configuration for the Docker image
+docs/              guides (in Vietnamese)
+public/            favicon, early theme script and the mock API's service worker
+src/api/           API client and the types generated from the contract
+src/app/           router, authentication, permissions, navigation, theme, i18n
+src/components/    shared components (ui/ holds shadcn/ui)
+src/features/      one folder per screen
+src/locales/       Vietnamese and English text
+src/mocks/         mock API
+src/test/          app tests
 ```

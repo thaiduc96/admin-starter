@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Admin front end to start projects from: a React SPA that talks to any backend through `contract/openapi.yaml`. Humans' docs are in `README.md` and `docs/` (Vietnamese).
+Admin front end to start projects from: a React SPA that talks to any backend through `contract/openapi.yaml`. Humans' docs are in `README.md` (English) and `docs/` (Vietnamese).
 
 ## Commands
 
