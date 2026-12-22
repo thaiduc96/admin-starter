@@ -1,12 +1,23 @@
-import { InboxIcon, PlusIcon, Trash2Icon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { DownloadIcon, InboxIcon, PackageIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useConfirm } from '@/components/confirm'
+import { CopyButton } from '@/components/copy-button'
+import { DataTable, type Column } from '@/components/data-table/data-table'
+import { CheckFilter, FilterChip, PeriodFilter, SelectFilter } from '@/components/data-table/filters'
+import type { ListSearch } from '@/components/data-table/list-search'
+import { RecordName } from '@/components/data-table/record-name'
 import { EmptyState } from '@/components/empty-state'
+import { ExternalLink } from '@/components/external-link'
+import { ChoiceCards } from '@/components/form/choice-cards'
 import { Field } from '@/components/form/field'
 import { FileDrop } from '@/components/form/file-drop'
+import { ImageField } from '@/components/form/image-field'
+import { UNCHANGED_IMAGE } from '@/components/form/image-value'
 import { PageHeader } from '@/components/page-header'
+import { Picture } from '@/components/picture'
 import { StatusBadge, type Tone } from '@/components/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -27,6 +38,82 @@ const TOKENS = [
 ]
 const TONES: Tone[] = ['success', 'warning', 'danger', 'info', 'neutral']
 
+interface Row {
+  id: string
+  name: string
+  note: string
+}
+
+const ROWS: Row[] = [
+  { id: '1', name: 'First row', note: 'A list whose filters are enough needs no search field.' },
+  { id: '2', name: 'Second row', note: 'On a phone the actions stay in sight while the rest scrolls.' },
+]
+const COLUMNS: Column<Row>[] = [
+  {
+    id: 'name',
+    header: 'Name',
+    sortable: true,
+    cell: ({ name }) => (
+      <RecordName
+        name={name}
+        note="RecordName"
+        pictureUrl={null}
+        icon={PackageIcon}
+        onOpen={() => toast(name)}
+      />
+    ),
+  },
+  { id: 'note', header: 'Note', cell: ({ note }) => note },
+]
+
+function ListExample() {
+  const [search, setSearch] = useState<ListSearch>({})
+  const [option, setOption] = useState<'a' | 'b'>()
+  const [period, setPeriod] = useState({})
+  const [isOn, setIsOn] = useState(true)
+  const [hasChip, setHasChip] = useState(true)
+  const query = useQuery({
+    queryKey: ['ui-kit'],
+    queryFn: () => ({ data: ROWS, meta: { page: 1, per_page: 20, total: ROWS.length } }),
+  })
+  return (
+    <DataTable
+      name="ui-kit"
+      columns={COLUMNS}
+      query={query}
+      search={search}
+      onSearchChange={(patch) => setSearch({ ...search, ...patch })}
+      onClearFilters={() => setSearch({})}
+      filters={
+        <>
+          <SelectFilter
+            label="SelectFilter"
+            value={option}
+            onChange={setOption}
+            options={[
+              { value: 'a', label: 'A' },
+              { value: 'b', label: 'B' },
+            ]}
+          />
+          <PeriodFilter label="PeriodFilter" value={period} onChange={setPeriod} />
+          <CheckFilter label="CheckFilter" isOn={isOn} onChange={setIsOn} />
+          {hasChip && <FilterChip label="FilterChip" onRemove={() => setHasChip(false)} />}
+        </>
+      }
+      rowActions={({ name }) => (
+        <Button variant="ghost" size="icon-sm" aria-label={`Action: ${name}`} onClick={() => toast(name)}>
+          <DownloadIcon />
+        </Button>
+      )}
+    />
+  )
+}
+
+function ImageExample() {
+  const [image, setImage] = useState(UNCHANGED_IMAGE)
+  return <ImageField label="ImageField" currentUrl={undefined} value={image} onChange={setImage} />
+}
+
 function Example({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-lg border bg-card">
@@ -43,6 +130,7 @@ export function ComponentsPage() {
   return (
     <>
       <PageHeader title={t('nav.components')} description="src/components" />
+      <ListExample />
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Example title="Tokens">
           {TOKENS.map((token) => (
@@ -109,10 +197,30 @@ export function ComponentsPage() {
             Switch
           </Label>
         </Example>
-        <Example title="FileDrop">
-          <div className="w-full">
+        <Example title="FileDrop, ImageField">
+          <div className="w-full space-y-5">
             <FileDrop accept="*" hint="Hint" onPick={(file) => toast(file.name)} />
+            <ImageExample />
           </div>
+        </Example>
+        <Example title="ChoiceCards">
+          <div className="w-full">
+            <ChoiceCards
+              legend="Legend"
+              options={[
+                { value: 'one', label: 'One', description: 'What it means to pick this one.' },
+                { value: 'two', label: 'Two', description: 'What it means to pick this one.' },
+              ]}
+              field={{ name: 'choice' }}
+            />
+          </div>
+        </Example>
+        <Example title="Picture, CopyButton, ExternalLink">
+          <Picture url={`${import.meta.env.BASE_URL}favicon.svg`} className="size-12" />
+          <Picture url="/no-such-file.png" className="size-12" />
+          <Picture url={null} icon={PackageIcon} className="size-12" />
+          <CopyButton text="Text" label="Copy" />
+          <ExternalLink href="https://example.test">ExternalLink</ExternalLink>
         </Example>
         <Example title="EmptyState">
           <div className="w-full">

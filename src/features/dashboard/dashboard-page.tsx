@@ -69,7 +69,8 @@ export function DashboardPage() {
     queryFn: () => unwrap(api.GET('/dashboard')),
   })
 
-  if (error) {
+  // Figures that are on screen stay there when reading them again fails.
+  if (error && !data) {
     return (
       <EmptyState icon={TriangleAlertIcon} title={t('table.loadFailed')} hint={error.message}>
         <Button variant="outline" onClick={() => void refetch()}>
@@ -101,7 +102,7 @@ export function DashboardPage() {
           label={t('dashboard.outOfStock')}
           value={figure(data?.totals.out_of_stock)}
           icon={PackageXIcon}
-          link={productsLink({ sort: 'stock' })}
+          link={productsLink({ out_of_stock: true })}
         />
         <StatTile
           label={t('dashboard.users')}

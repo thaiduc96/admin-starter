@@ -13,20 +13,21 @@ import type {
   User,
 } from '@/api/types'
 
-export type MockUser = Omit<User, 'roles'> & {
+export type MockUser = Omit<User, 'roles' | 'avatar_url' | 'version'> & {
   password: string | null
   role_ids: string[]
   accent_color?: string | null
   avatar_url?: string | null
 }
-export type MockRole = Omit<Role, 'users_count'>
+export type MockRole = Omit<Role, 'users_count' | 'version'>
+export type MockProduct = Omit<Product, 'version'>
 
 interface Database {
   sessionUserId: string | null
   nextId: number
   users: MockUser[]
   roles: MockRole[]
-  products: Product[]
+  products: MockProduct[]
   transfers: Transfer[]
   activity: Activity[]
   notifications: Notification[]
@@ -75,7 +76,7 @@ const PEOPLE = [
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 const pick = <T>(list: readonly T[], index: number): T => list[index % list.length] as T
 
-function seedProducts(): Product[] {
+function seedProducts(): MockProduct[] {
   return Array.from({ length: PRODUCT_COUNT }, (_, index) => {
     const category = pick(PRODUCT_CATEGORIES, index * 7 + Math.floor(index / 9))
     const created_at = hoursAgo(index * 11 + ((index * 37) % 19))
@@ -156,7 +157,13 @@ function seed(): Database {
         is_system: false,
         permissions: ALL_PERMISSIONS.filter((name) => /^(products|transfers|reports)/.test(name)),
       },
-      { id: '3', name: 'Chỉ xem', description: null, is_system: false, permissions: ['products.view'] },
+      {
+        id: '3',
+        name: 'Chỉ xem',
+        description: null,
+        is_system: false,
+        permissions: ['products.view'],
+      },
     ],
     transfers: [
       {
@@ -295,9 +302,10 @@ export const newId = () => String(db.nextId++)
 
 export const currentUser = () => db.users.find((user) => user.id === db.sessionUserId) ?? null
 
-const rolesOf = (user: MockUser) => db.roles.filter((role) => user.role_ids.includes(role.id))
+const rolesOf = (user: Pick<MockUser, 'role_ids'>) =>
+  db.roles.filter((role) => user.role_ids.includes(role.id))
 
-export const permissionsOf = (user: MockUser) => [
+export const permissionsOf = (user: Pick<MockUser, 'role_ids'>) => [
   ...new Set(rolesOf(user).flatMap((role) => role.permissions)),
 ]
 
@@ -313,23 +321,45 @@ export function toMe(user: MockUser): Me {
   }
 }
 
+/** A short hash: the same fields make the same version. The order of roles and permissions means nothing. */
+function versionOf(...fields: unknown[]) {
+  let hash = 0x811c9dc5
+  const text = JSON.stringify(fields.map((field) => (Array.isArray(field) ? field.toSorted() : field)))
+  for (const character of text) hash = Math.imul(hash ^ (character.codePointAt(0) ?? 0), 0x01000193)
+  return (hash >>> 0).toString(16)
+}
+
+export const toProduct = (product: MockProduct): Product => {
+  const { sku, name, category, status, price, stock, description, image } = product
+  return {
+    ...product,
+    version: versionOf(sku, name, category, status, price, stock, description, image?.id),
+  }
+}
+
 export function toUser({
   password: _password,
-  role_ids: _roleIds,
+  role_ids,
   accent_color: _accentColor,
-  avatar_url: _avatarUrl,
+  avatar_url = null,
   ...user
 }: MockUser): User {
   const owner = db.users.find((candidate) => candidate.id === user.id)
-  return { ...user, roles: owner ? rolesOf(owner).map(({ id, name }) => ({ id, name })) : [] }
+  return {
+    ...user,
+    avatar_url,
+    roles: owner ? rolesOf(owner).map(({ id, name }) => ({ id, name })) : [],
+    version: versionOf(user.name, user.email, user.status, role_ids),
+  }
 }
 
 export const toRole = (role: MockRole): Role => ({
   ...role,
   users_count: db.users.filter((user) => user.role_ids.includes(role.id)).length,
+  version: versionOf(role.name, role.description, role.permissions),
 })
 
-export function toProductFields({ image_id, ...input }: ProductInput) {
+export function toProductFields({ image_id, version: _version, ...input }: ProductInput) {
   return { ...input, image: db.files.find((file) => file.id === image_id) ?? null }
 }
 

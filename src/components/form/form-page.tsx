@@ -4,6 +4,7 @@ import type { FormEventHandler, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
+import { FormError } from './form-error'
 
 interface FormPageProps {
   title: string
@@ -40,11 +41,7 @@ export function FormPage({
         </Link>
       </Button>
       <PageHeader title={title} description={description} />
-      {error && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
-          {error}
-        </p>
-      )}
+      {error && <FormError>{error}</FormError>}
       <div className="@container divide-y rounded-lg border bg-card">{children}</div>
       <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
         <Button

@@ -1,5 +1,10 @@
 import i18n from '@/app/i18n'
 
+const NOTHING = '–'
+/** The API counts days in Vietnam, so a time is shown as the clock there reads. */
+const TIME_ZONE = 'Asia/Ho_Chi_Minh'
+const DAY = { day: '2-digit', month: '2-digit', year: 'numeric' } as const
+
 const locale = () => (i18n.language === 'en' ? 'en-GB' : 'vi-VN')
 
 export const formatNumber = (value: number) => new Intl.NumberFormat(locale()).format(value)
@@ -18,10 +23,15 @@ export const formatCompact = (value: number) =>
   }).format(value)
 
 export const formatDate = (iso: string) =>
-  new Intl.DateTimeFormat(locale(), { dateStyle: 'short' }).format(new Date(iso))
+  new Intl.DateTimeFormat(locale(), { ...DAY, timeZone: TIME_ZONE }).format(new Date(iso))
 
 export const formatDateTime = (iso: string) =>
-  new Intl.DateTimeFormat(locale(), { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso))
+  new Intl.DateTimeFormat(locale(), {
+    ...DAY,
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: TIME_ZONE,
+  }).format(new Date(iso))
 
 /** "2026-12-22" for the local calendar day, the form the API takes dates in. */
 export const toIsoDay = (date: Date) =>
@@ -33,5 +43,7 @@ export const toIsoDay = (date: Date) =>
 export const fromIsoDay = (day: string) => new Date(`${day}T00:00:00`)
 
 /** A calendar day from the API, as the user reads dates. */
-export const formatDay = (day: string) =>
-  new Intl.DateTimeFormat(locale(), { dateStyle: 'short' }).format(fromIsoDay(day))
+export const formatDay = (day: string) => new Intl.DateTimeFormat(locale(), DAY).format(fromIsoDay(day))
+
+/** What stands in for a text that is missing. */
+export const orDash = (text: string | null | undefined) => text || NOTHING

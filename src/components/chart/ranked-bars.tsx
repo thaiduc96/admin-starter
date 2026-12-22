@@ -6,6 +6,8 @@ import { ChartCard } from './chart-card'
 
 const BAR_WIDTH = 20
 const LABEL_AXIS_WIDTH = 130
+/** What fits on one line of the axis; the tooltip has the whole label. */
+const LABEL_LENGTH = 18
 const VALUE_LABEL_ROOM = 72
 
 interface RankedBarsProps {
@@ -16,6 +18,9 @@ interface RankedBarsProps {
   /** How a value is written at the end of its bar and in the table. */
   formatValue?: (value: number) => string
 }
+
+const shortened = (label: string) =>
+  label.length > LABEL_LENGTH ? `${label.slice(0, LABEL_LENGTH - 1).trimEnd()}…` : label
 
 /** One bar for each row, the largest on top. For "how much of each": by category, by status, by person. */
 export function RankedBars({ rows, formatValue = formatNumber, ...card }: RankedBarsProps) {
@@ -36,6 +41,9 @@ export function RankedBars({ rows, formatValue = formatNumber, ...card }: Ranked
             type="category"
             dataKey="label"
             tick={AXIS_TEXT}
+            tickFormatter={shortened}
+            // Every row keeps its name, also where Recharts finds them close together.
+            interval={0}
             width={LABEL_AXIS_WIDTH}
             tickLine={false}
             axisLine={false}

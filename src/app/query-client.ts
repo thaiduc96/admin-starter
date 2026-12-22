@@ -1,7 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ApiError } from '@/api/client'
-import { ME_KEY } from './auth-keys'
+import { ApiError, isRefusal, isSignedOut, reasonOf } from '@/api/client'
+import { endSession } from './session'
 
 const MAX_RETRIES = 2
 
@@ -10,31 +10,29 @@ declare module '@tanstack/react-query' {
     mutationMeta: {
       /** The caller shows every failure itself. */
       showsOwnError?: boolean
-      /** The caller is a form: it puts the messages of a rejected input on its fields. */
+      /** The caller is a form: it shows why it was refused, on its fields or above them. */
       showsFieldErrors?: boolean
     }
   }
 }
 
-/** What a rejected input says when no form is there to show it field by field. */
-const reasonOf = (error: Error) =>
-  error instanceof ApiError ? (Object.values(error.fields).flat()[0] ?? error.message) : error.message
-
 const isClientError = (error: Error) => error instanceof ApiError && error.status >= 400 && error.status < 500
 
-/** The session ended: forget the account, and the layout sends the user to the login page. */
-function endSessionOn(error: Error) {
-  if (error instanceof ApiError && error.status === 401) queryClient.setQueryData(ME_KEY, null)
-}
-
 export const queryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: endSessionOn }),
+  queryCache: new QueryCache({
+    onError(error) {
+      if (isSignedOut(error)) void endSession(queryClient)
+    },
+  }),
   mutationCache: new MutationCache({
     onError(error, _variables, _onMutateResult, mutation) {
-      endSessionOn(error)
+      if (isSignedOut(error)) {
+        // The sign-in dialog says what happened.
+        void endSession(queryClient)
+        return
+      }
       if (mutation.meta?.showsOwnError) return
-      const isRejectedInput = error instanceof ApiError && error.code === 'validation_failed'
-      if (isRejectedInput && mutation.meta?.showsFieldErrors) return
+      if (isRefusal(error) && mutation.meta?.showsFieldErrors) return
       toast.error(reasonOf(error))
     },
   }),

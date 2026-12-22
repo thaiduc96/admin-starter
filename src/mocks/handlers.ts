@@ -1,14 +1,6 @@
 import { delay, http, HttpResponse, type DefaultBodyType, type StrictRequest } from 'msw'
 import { config } from '@/app/config'
-import type {
-  ApiErrorBody,
-  Permission,
-  Product,
-  ProductInput,
-  RoleInput,
-  Transfer,
-  UserInput,
-} from '@/api/types'
+import type { ApiErrorBody, Permission, ProductInput, RoleInput, Transfer, UserInput } from '@/api/types'
 import {
   ALL_PERMISSIONS,
   currentUser,
@@ -20,17 +12,22 @@ import {
   PRODUCT_CATEGORIES,
   PRODUCT_STATUSES,
   toMe,
+  toProduct,
   toProductFields,
   toRole,
   toUser,
+  type MockProduct,
   type MockUser,
 } from './db'
 
 /** A working backend in the browser. It follows docs/backend-guide.md, so it doubles as a reference. */
 
 const url = (path: string) => `${window.location.origin}${config.apiUrl}${path}`
+const IDS_AT_ONCE = 100
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const LATENCY_MS = import.meta.env.MODE === 'test' ? 0 : 250
+/** A period of the API is made of days in Vietnam. */
+const VIETNAM_OFFSET = '+07:00'
 const TRANSFER_MS = import.meta.env.MODE === 'test' ? 20 : 2500
 
 type Fields = Record<string, string[]>
@@ -92,8 +89,8 @@ function inPeriod(iso: string, query: URLSearchParams) {
   const to = query.get('created_to')
   const time = new Date(iso).getTime()
   return (
-    (!from || time >= new Date(`${from}T00:00:00`).getTime()) &&
-    (!to || time <= new Date(`${to}T23:59:59.999`).getTime())
+    (!from || time >= new Date(`${from}T00:00:00${VIETNAM_OFFSET}`).getTime()) &&
+    (!to || time <= new Date(`${to}T23:59:59.999${VIETNAM_OFFSET}`).getTime())
   )
 }
 
@@ -127,6 +124,7 @@ function filterProducts(query: URLSearchParams) {
       matches(query.get('q'), product.sku, product.name) &&
       (!query.get('status') || product.status === query.get('status')) &&
       (!query.get('category') || product.category === query.get('category')) &&
+      (query.get('out_of_stock') !== 'true' || product.stock === 0) &&
       inPeriod(product.created_at, query),
   )
 }
@@ -164,7 +162,40 @@ function validateRole(input: RoleInput, id?: string): Fields {
   return fields
 }
 
-function changedFields(before: Product, after: Product) {
+/** The answer to an edit of a record that changed after its form was opened, or nothing. */
+function refusedStaleEdit(seen: string | undefined, record: { version: string }) {
+  if (!seen || seen === record.version) return undefined
+  return failure(
+    'conflict',
+    'Có người vừa thay đổi dữ liệu này sau khi bạn mở. Hãy đóng rồi mở lại để xem bản mới nhất trước khi sửa.',
+  )
+}
+
+/** The answer when any of these permissions is one the actor does not have, or nothing. */
+function refusedBeyond(actor: MockUser, permissions: Permission[], message: string) {
+  const own = permissionsOf(actor)
+  return permissions.every((name) => own.includes(name)) ? undefined : failure('conflict', message)
+}
+
+/** Nobody gives a permission they do not have, nor takes one away. */
+const refusedRole = (actor: MockUser, before: Permission[], after: Permission[]) =>
+  refusedBeyond(
+    actor,
+    ALL_PERMISSIONS.filter((name) => before.includes(name) !== after.includes(name)),
+    'Bạn chỉ có thể thêm hoặc bỏ những quyền mà chính bạn đang có.',
+  )
+
+const refusedRolesOf = (actor: MockUser, before: string[], after: string[]) =>
+  refusedBeyond(
+    actor,
+    permissionsOf({ role_ids: after.filter((id) => !before.includes(id)) }),
+    'Bạn chỉ có thể gán những vai trò không có nhiều quyền hơn bạn.',
+  )
+
+const refusedAccount = (actor: MockUser, user: MockUser) =>
+  refusedBeyond(actor, permissionsOf(user), 'Tài khoản này có nhiều quyền hơn bạn.')
+
+function changedFields(before: MockProduct, after: MockProduct) {
   return (['sku', 'name', 'category', 'status', 'price', 'stock', 'description'] as const)
     .filter((field) => before[field] !== after[field])
     .map((field) => ({
@@ -223,7 +254,7 @@ function dataUrl(bytes: ArrayBuffer, type: string) {
 
 const REPORT_GROUPS = { category: PRODUCT_CATEGORIES, status: PRODUCT_STATUSES } as const
 
-function reportFigures(products: Product[]) {
+function reportFigures(products: MockProduct[]) {
   return {
     products: products.length,
     out_of_stock: products.filter((product) => product.stock === 0).length,
@@ -245,7 +276,7 @@ function productReport(group_by: keyof typeof REPORT_GROUPS, query: URLSearchPar
 }
 
 function dashboardFigures() {
-  const dayOf = (iso: string) => new Date(iso).toLocaleDateString('sv')
+  const dayOf = (iso: string) => new Date(iso).toLocaleDateString('sv', { timeZone: 'Asia/Ho_Chi_Minh' })
   const days = Array.from({ length: 30 }, (_, index) =>
     dayOf(new Date(Date.now() - (29 - index) * 86_400_000).toISOString()),
   )
@@ -348,7 +379,13 @@ const products = [
     url('/products'),
     guarded(['products.view'], ({ request }) => {
       const query = queryOf(request)
-      return paginate(filterProducts(query), query, ['sku', 'name', 'price', 'stock', 'created_at'])
+      return paginate(filterProducts(query).map(toProduct), query, [
+        'sku',
+        'name',
+        'price',
+        'stock',
+        'created_at',
+      ])
     }),
   ),
   http.post(
@@ -358,20 +395,27 @@ const products = [
       const fields = validateProduct(input)
       if (hasErrors(fields)) return invalid(fields)
       const now = new Date().toISOString()
-      const product: Product = { id: newId(), ...toProductFields(input), created_at: now, updated_at: now }
+      const product: MockProduct = {
+        id: newId(),
+        ...toProductFields(input),
+        created_at: now,
+        updated_at: now,
+      }
       db.products.unshift(product)
       logActivity({
         action: 'created',
         subject_type: 'product',
         subject_label: `${product.sku} · ${product.name}`,
       })
-      return HttpResponse.json({ data: product }, { status: 201 })
+      return HttpResponse.json({ data: toProduct(product) }, { status: 201 })
     }),
   ),
   http.post(
     url('/products/bulk-delete'),
     guarded(['products.delete'], async ({ request }) => {
       const { ids } = (await request.json()) as { ids: string[] }
+      if (ids.length === 0 || ids.length > IDS_AT_ONCE)
+        return invalid({ ids: ['Chọn từ 1 đến 100 sản phẩm.'] })
       const removed = db.products.filter((product) => ids.includes(product.id))
       db.products = db.products.filter((product) => !ids.includes(product.id))
       removed.forEach((product) =>
@@ -397,12 +441,16 @@ const products = [
   http.post(
     url('/products/export'),
     guarded(['products.export'], async ({ request, user }) => {
-      const filters = (await request.json()) as Record<string, string>
+      const { ids, ...filters } = (await request.json()) as { ids?: string[] } & Record<string, string>
+      if (ids && (ids.length === 0 || ids.length > IDS_AT_ONCE))
+        return invalid({ ids: ['Chọn từ 1 đến 100 sản phẩm.'] })
       logActivity({ action: 'exported', subject_type: 'product', subject_label: 'san-pham.csv' })
       return startTransfer(user, {
         type: 'export',
         file_name: 'san-pham.csv',
-        total: filterProducts(new URLSearchParams(filters)).length,
+        total: ids
+          ? db.products.filter(({ id }) => ids.includes(id)).length
+          : filterProducts(new URLSearchParams(filters)).length,
       })
     }),
   ),
@@ -410,7 +458,7 @@ const products = [
     url('/products/:id'),
     guarded(['products.view'], ({ params }) => {
       const product = db.products.find(({ id }) => id === params.id)
-      return product ? HttpResponse.json({ data: product }) : failure('not_found')
+      return product ? HttpResponse.json({ data: toProduct(product) }) : failure('not_found')
     }),
   ),
   http.put(
@@ -422,7 +470,13 @@ const products = [
       const input = (await request.json()) as ProductInput
       const fields = validateProduct(input, before.id)
       if (hasErrors(fields)) return invalid(fields)
-      const after: Product = { ...before, ...toProductFields(input), updated_at: new Date().toISOString() }
+      const refusal = refusedStaleEdit(input.version, toProduct(before))
+      if (refusal) return refusal
+      const after: MockProduct = {
+        ...before,
+        ...toProductFields(input),
+        updated_at: new Date().toISOString(),
+      }
       db.products[index] = after
       logActivity({
         action: 'updated',
@@ -430,7 +484,7 @@ const products = [
         subject_label: `${after.sku} · ${after.name}`,
         changes: changedFields(before, after),
       })
-      return HttpResponse.json({ data: after })
+      return HttpResponse.json({ data: toProduct(after) })
     }),
   ),
   http.delete(
@@ -494,7 +548,7 @@ const transfers = [
       return new HttpResponse(`\uFEFFsku,name,category,status,price,stock\n${lines.join('\n')}`, {
         headers: {
           'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${encodeURIComponent(transfer.file_name)}"`,
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(transfer.file_name)}`,
         },
       })
     }),
@@ -517,10 +571,12 @@ const administration = [
   ),
   http.post(
     url('/users'),
-    guarded(['users.manage'], async ({ request }) => {
-      const input = (await request.json()) as UserInput
+    guarded(['users.manage'], async ({ request, user: self }) => {
+      const { version: _version, ...input } = (await request.json()) as UserInput
       const fields = validateUser(input)
       if (hasErrors(fields)) return invalid(fields)
+      const refusal = refusedRolesOf(self, [], input.role_ids)
+      if (refusal) return refusal
       const user: MockUser = {
         id: newId(),
         ...input,
@@ -544,11 +600,16 @@ const administration = [
     guarded(['users.manage'], async ({ request, params, user: self }) => {
       const user = db.users.find(({ id }) => id === params.id)
       if (!user) return failure('not_found')
-      const input = (await request.json()) as UserInput
+      const { version, ...input } = (await request.json()) as UserInput
       if (user.id === self.id && input.status === 'locked')
         return failure('conflict', 'Bạn không thể khóa tài khoản của chính mình.')
       const fields = validateUser(input, user.id)
       if (hasErrors(fields)) return invalid(fields)
+      const refusal =
+        refusedAccount(self, user) ??
+        refusedStaleEdit(version, toUser(user)) ??
+        refusedRolesOf(self, user.role_ids, input.role_ids)
+      if (refusal) return refusal
       Object.assign(user, input, { password: input.password || user.password })
       logActivity({ action: 'updated', subject_type: 'user', subject_label: user.name })
       return HttpResponse.json({ data: toUser(user) })
@@ -560,6 +621,8 @@ const administration = [
       const user = db.users.find(({ id }) => id === params.id)
       if (!user) return failure('not_found')
       if (user.id === self.id) return failure('conflict', 'Bạn không thể xóa tài khoản của chính mình.')
+      const refusal = refusedAccount(self, user)
+      if (refusal) return refusal
       db.users = db.users.filter(({ id }) => id !== user.id)
       logActivity({ action: 'deleted', subject_type: 'user', subject_label: user.name })
       return noContent()
@@ -571,10 +634,12 @@ const administration = [
   ),
   http.post(
     url('/roles'),
-    guarded(['roles.manage'], async ({ request }) => {
-      const input = (await request.json()) as RoleInput
+    guarded(['roles.manage'], async ({ request, user }) => {
+      const { version: _version, ...input } = (await request.json()) as RoleInput
       const fields = validateRole(input)
       if (hasErrors(fields)) return invalid(fields)
+      const refusal = refusedRole(user, [], input.permissions)
+      if (refusal) return refusal
       const role = { id: newId(), is_system: false, ...input }
       db.roles.push(role)
       logActivity({ action: 'created', subject_type: 'role', subject_label: role.name })
@@ -583,13 +648,16 @@ const administration = [
   ),
   http.put(
     url('/roles/:id'),
-    guarded(['roles.manage'], async ({ request, params }) => {
+    guarded(['roles.manage'], async ({ request, params, user }) => {
       const role = db.roles.find(({ id }) => id === params.id)
       if (!role) return failure('not_found')
       if (role.is_system) return failure('conflict', 'Không sửa được vai trò mặc định.')
-      const input = (await request.json()) as RoleInput
+      const { version, ...input } = (await request.json()) as RoleInput
       const fields = validateRole(input, role.id)
       if (hasErrors(fields)) return invalid(fields)
+      const refusal =
+        refusedStaleEdit(version, toRole(role)) ?? refusedRole(user, role.permissions, input.permissions)
+      if (refusal) return refusal
       Object.assign(role, input)
       logActivity({ action: 'updated', subject_type: 'role', subject_label: role.name })
       return HttpResponse.json({ data: toRole(role) })
@@ -616,6 +684,7 @@ const administration = [
         (entry) =>
           matches(query.get('q'), entry.subject_label, entry.user?.name ?? '') &&
           (!query.get('action') || entry.action === query.get('action')) &&
+          (!query.get('user_id') || entry.user?.id === query.get('user_id')) &&
           inPeriod(entry.created_at, query),
       )
       return paginate(rows, query, ['created_at'])

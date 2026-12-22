@@ -5,7 +5,9 @@ import {
   createRouter,
   lazyRouteComponent,
   Outlet,
+  parseSearchWith,
   redirect,
+  stringifySearchWith,
 } from '@tanstack/react-router'
 import { z } from 'zod'
 import type { Permission } from '@/api/types'
@@ -21,9 +23,10 @@ import { roleSearchSchema } from '@/features/roles/search'
 import { settingsSearchSchema } from '@/features/settings/search'
 import { transferSearchSchema } from '@/features/transfers/search'
 import { userSearchSchema } from '@/features/users/search'
-import { isAllowed, meQuery, useMe } from './auth'
+import { isAllowed, useMe } from './auth'
 import { config } from './config'
 import { queryClient } from './query-client'
+import { meQuery } from './session'
 
 /** Only a path of this app: `//evil.example` and `/\evil.example` are other sites to a browser. */
 const localPath = z.string().regex(/^\/(?![/\\])/)
@@ -183,11 +186,22 @@ const routeTree = rootRoute.addChildren([
   ]),
 ])
 
+/**
+ * Lists, objects and text in quotes are JSON in the address. Everything else is plain, so an id is
+ * `?view=12`. The router keeps a value that throws here as it is.
+ */
+function parseJson(value: string): unknown {
+  if (!/^["[{]/.test(value)) throw new SyntaxError('Plain text')
+  return JSON.parse(value)
+}
+
 export const createAppRouter = (options: { history?: Parameters<typeof createRouter>[0]['history'] } = {}) =>
   createRouter({
     routeTree,
     basepath: config.basePath || '/',
     context: { queryClient },
+    parseSearch: parseSearchWith(parseJson),
+    stringifySearch: stringifySearchWith(JSON.stringify, parseJson),
     defaultPreload: 'intent',
     // React Query decides what is fresh.
     defaultPreloadStaleTime: 0,

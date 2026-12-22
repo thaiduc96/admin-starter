@@ -1,11 +1,12 @@
 import { EyeIcon, PencilIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
 import { getRouteApi } from '@tanstack/react-router'
-import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { Role } from '@/api/types'
 import { Can, useCan } from '@/app/auth'
 import { useConfirm } from '@/components/confirm'
+import { NEW_RECORD, usePanels } from '@/components/data-table/list-search'
+import { OpenButton } from '@/components/data-table/record-name'
 import { RowMenu } from '@/components/data-table/row-menu'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
@@ -13,8 +14,8 @@ import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useDeleteRole, useRoles } from './api'
-import { NEW_ROLE } from './search'
+import { useCloseOnError } from '@/lib/use-close-on-error'
+import { useDeleteRole, useRoles, useStoredRole } from './api'
 import { RoleForm } from './role-form'
 
 interface RoleRowProps {
@@ -31,13 +32,7 @@ function RoleRow({ role, canManage, onOpen, onDelete }: RoleRowProps) {
     <li className="flex items-center gap-4 px-5 py-4">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpen}
-            className="truncate rounded-sm font-medium outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {role.name}
-          </button>
+          <OpenButton onOpen={onOpen}>{role.name}</OpenButton>
           {role.is_system && <StatusBadge tone="info">{t('roles.system')}</StatusBadge>}
         </div>
         {role.description && <p className="break-words text-muted-foreground">{role.description}</p>}
@@ -70,28 +65,25 @@ function RoleRow({ role, canManage, onOpen, onDelete }: RoleRowProps) {
 
 const route = getRouteApi('/app/roles')
 
-/** The role named by `?form=`; closes the form when the role is not there (any more). */
-function useRoleFromAddress(roles: Role[] | undefined, form: string | undefined, onMissing: () => void) {
-  const { t } = useTranslation()
-  const role = roles?.find(({ id }) => id === form)
-  const isMissing = roles !== undefined && form !== undefined && form !== NEW_ROLE && !role
-  useEffect(() => {
-    if (!isMissing) return
-    toast.error(t('errors.recordNotFound'))
-    onMissing()
-  }, [isMissing, onMissing, t])
-  return role
+/** The form named by `?form=`, so a link can open it and the back button closes it. */
+function RoleFormFromAddress({ form, onClose }: { form: string | undefined; onClose: () => void }) {
+  const isNew = form === NEW_RECORD
+  const canManage = useCan('roles.manage')
+  const { data: role, error } = useStoredRole(isNew ? undefined : form)
+
+  useCloseOnError(error, onClose)
+
+  if (isNew) return canManage ? <RoleForm onClose={onClose} /> : null
+  return role && form ? (
+    <RoleForm key={role.id} role={role} readOnly={!canManage || role.is_system} onClose={onClose} />
+  ) : null
 }
 
 export function RolesPage() {
   const { t } = useTranslation()
   const { data: roles, error, refetch } = useRoles()
   const { form } = route.useSearch()
-  const navigate = route.useNavigate()
-  const openForm = (next: string) => void navigate({ search: { form: next } })
-  // Replaces the address, so the back button does not open the form again.
-  const closeForm = useCallback(() => void navigate({ search: {}, replace: true }), [navigate])
-  const openRole = useRoleFromAddress(roles, form, closeForm)
+  const { openForm, close: closeForm } = usePanels()
   const canManage = useCan('roles.manage')
   const confirm = useConfirm()
   const remove = useDeleteRole()
@@ -110,7 +102,7 @@ export function RolesPage() {
     <>
       <PageHeader title={t('roles.title')} description={t('roles.subtitle')}>
         <Can permission="roles.manage">
-          <Button onClick={() => openForm(NEW_ROLE)}>
+          <Button onClick={() => openForm(NEW_RECORD)}>
             <PlusIcon />
             {t('roles.create')}
           </Button>
@@ -145,15 +137,7 @@ export function RolesPage() {
           </ul>
         )}
       </div>
-      {form === NEW_ROLE && canManage && <RoleForm onClose={closeForm} />}
-      {openRole && (
-        <RoleForm
-          key={openRole.id}
-          role={openRole}
-          readOnly={!canManage || openRole.is_system}
-          onClose={closeForm}
-        />
-      )}
+      <RoleFormFromAddress form={form} onClose={closeForm} />
     </>
   )
 }

@@ -1,22 +1,22 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import { CheckIcon, ClockIcon, DownloadIcon, LoaderCircleIcon, XIcon, type LucideIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, unwrap } from '@/api/client'
-import { saveAs } from '@/api/download'
 import type { Transfer, TransferStatus } from '@/api/types'
 import { DataTable, type Column } from '@/components/data-table/data-table'
 import { SelectFilter } from '@/components/data-table/filters'
 import { useListSearchUpdate } from '@/components/data-table/list-search'
+import { Modal } from '@/components/modal'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge, type Tone } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime, formatNumber } from '@/lib/format'
+import { useDownload } from '@/lib/use-download'
 import { TRANSFER_STATUSES, TRANSFER_TYPES, type TransferSearch } from './search'
 
 const route = getRouteApi('/app/transfers')
@@ -28,6 +28,9 @@ const STATUS_LOOK: Record<TransferStatus, { tone: Tone; icon: LucideIcon; isSpin
   completed: { tone: 'success', icon: CheckIcon },
   failed: { tone: 'danger', icon: XIcon },
 }
+
+const requestTransferFile = (id: string) =>
+  api.GET('/transfers/{id}/download', { params: { path: { id } }, parseAs: 'blob' })
 
 const isUnfinished = ({ status }: Transfer) => status === 'queued' || status === 'running'
 
@@ -92,32 +95,26 @@ const transferColumns = (t: TFunction, showErrors: (transfer: Transfer) => void)
 function RowErrorsDialog({ transfer, onClose }: { transfer: Transfer; onClose: () => void }) {
   const { t } = useTranslation()
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('transfers.errorsTitle')}</DialogTitle>
-          <DialogDescription>{transfer.file_name}</DialogDescription>
-        </DialogHeader>
-        <div className="max-h-96 overflow-y-auto rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-20">{t('transfers.row')}</TableHead>
-                <TableHead>{t('transfers.message')}</TableHead>
+    <Modal title={t('transfers.errorsTitle')} description={transfer.file_name} onClose={onClose}>
+      <div className="max-h-96 overflow-y-auto rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-20">{t('transfers.row')}</TableHead>
+              <TableHead>{t('transfers.message')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {transfer.errors.map((error, index) => (
+              <TableRow key={index}>
+                <TableCell className="tabular-nums">{error.row}</TableCell>
+                <TableCell className="whitespace-normal">{error.message}</TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {transfer.errors.map((error, index) => (
-                <TableRow key={index}>
-                  <TableCell className="tabular-nums">{error.row}</TableCell>
-                  <TableCell className="whitespace-normal">{error.message}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </DialogContent>
-    </Dialog>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </Modal>
   )
 }
 
@@ -134,14 +131,7 @@ export function TransfersPage() {
     refetchInterval: ({ state }) => (state.data?.data.some(isUnfinished) ? REFRESH_WHILE_RUNNING_MS : false),
   })
 
-  const download = useMutation({
-    mutationFn: async ({ id, file_name }: Transfer) => {
-      const content = await unwrap(
-        api.GET('/transfers/{id}/download', { params: { path: { id } }, parseAs: 'blob' }),
-      )
-      saveAs(content as Blob, file_name)
-    },
-  })
+  const download = useDownload()
 
   return (
     <>
@@ -177,7 +167,12 @@ export function TransfersPage() {
               size="icon-sm"
               aria-label={`${t('transfers.download')}: ${transfer.file_name}`}
               disabled={download.isPending}
-              onClick={() => download.mutate(transfer)}
+              onClick={() =>
+                download.mutate({
+                  request: () => requestTransferFile(transfer.id),
+                  fallbackName: transfer.file_name,
+                })
+              }
             >
               <DownloadIcon />
             </Button>

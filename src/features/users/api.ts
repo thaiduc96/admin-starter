@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
-import type { UserInput } from '@/api/types'
+import type { User, UserInput } from '@/api/types'
+import { READ_FOR_FORM } from '@/lib/read-for-form'
 import type { UserSearch } from './search'
 
 const USERS_KEY = ['users']
@@ -15,10 +16,8 @@ export const useUsers = (query: UserSearch) =>
 export const useUser = (id: string) =>
   useQuery({
     queryKey: ['user', id],
-    // A form must start from what is stored now, never from an older copy.
-    gcTime: 0,
-    staleTime: Infinity,
     queryFn: async () => (await unwrap(api.GET('/users/{id}', { params: { path: { id } } }))).data,
+    ...READ_FOR_FORM,
   })
 
 /** `me` too: the user may have edited their own account. */
@@ -32,16 +31,19 @@ function useRefresh() {
     )
 }
 
-export function useSaveUser(id: string | undefined) {
+/** Creates an account, or changes the given one. */
+export function useSaveUser(user: User | undefined) {
   const refresh = useRefresh()
   return useMutation({
     meta: { showsFieldErrors: true },
-    mutationFn: (body: UserInput) =>
-      unwrap(
-        id === undefined
-          ? api.POST('/users', { body })
-          : api.PUT('/users/{id}', { params: { path: { id } }, body }),
-      ),
+    mutationFn: (input: UserInput) => {
+      const body = { ...input, version: user?.version }
+      return unwrap(
+        user
+          ? api.PUT('/users/{id}', { params: { path: { id: user.id } }, body })
+          : api.POST('/users', { body }),
+      )
+    },
     onSuccess: refresh,
   })
 }

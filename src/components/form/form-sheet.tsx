@@ -1,15 +1,10 @@
 import { Loader2Icon } from 'lucide-react'
 import { useId, type FormEventHandler, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Drawer } from '@/components/drawer'
 import { Button } from '@/components/ui/button'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { FormError } from './form-error'
 import type { UnsavedChangesGuard } from './unsaved-changes'
 
 interface FormSheetProps {
@@ -43,40 +38,26 @@ export function FormSheet({
   const requestClose = () => void guard.requestLeave(onClose)
 
   return (
-    <Sheet open onOpenChange={(open) => !open && requestClose()}>
-      <SheetContent
-        className="w-full gap-0 bg-card sm:max-w-xl"
-        {...(!description && { 'aria-describedby': undefined })}
-      >
-        <SheetHeader className="border-b px-6 py-4">
-          <SheetTitle>{title}</SheetTitle>
-          {description && <SheetDescription>{description}</SheetDescription>}
-        </SheetHeader>
-        <form
-          id={formId}
-          noValidate
-          onSubmit={onSubmit}
-          className="flex-1 space-y-5 overflow-y-auto px-6 py-5"
-        >
-          {error && (
-            <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
-              {error}
-            </p>
-          )}
-          {children}
-        </form>
-        <SheetFooter className="flex-row justify-end border-t px-6 py-3">
-          <Button variant="outline" disabled={isSubmitting} onClick={requestClose}>
-            {readOnly ? t('common.close') : t('common.cancel')}
+    <Drawer onClose={requestClose} {...(!description && { 'aria-describedby': undefined })}>
+      <SheetHeader className="border-b px-6 py-4">
+        <SheetTitle>{title}</SheetTitle>
+        {description && <SheetDescription>{description}</SheetDescription>}
+      </SheetHeader>
+      <form id={formId} noValidate onSubmit={onSubmit} className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        {error && <FormError>{error}</FormError>}
+        {children}
+      </form>
+      <SheetFooter className="flex-row justify-end border-t px-6 py-3">
+        <Button variant="outline" disabled={isSubmitting} onClick={requestClose}>
+          {readOnly ? t('common.close') : t('common.cancel')}
+        </Button>
+        {!readOnly && (
+          <Button type="submit" form={formId} disabled={isSubmitting}>
+            {isSubmitting && <Loader2Icon className="animate-spin" />}
+            {t('common.save')}
           </Button>
-          {!readOnly && (
-            <Button type="submit" form={formId} disabled={isSubmitting}>
-              {isSubmitting && <Loader2Icon className="animate-spin" />}
-              {t('common.save')}
-            </Button>
-          )}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        )}
+      </SheetFooter>
+    </Drawer>
   )
 }

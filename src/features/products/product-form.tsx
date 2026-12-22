@@ -5,9 +5,11 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import type { Product } from '@/api/types'
+import { ChoiceCards } from '@/components/form/choice-cards'
 import { Field } from '@/components/form/field'
 import { FormSheet } from '@/components/form/form-sheet'
 import { ImageField } from '@/components/form/image-field'
+import { imageSchema, UNCHANGED_IMAGE } from '@/components/form/image-value'
 import { showServerErrors } from '@/components/form/server-errors'
 import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
 import { Input } from '@/components/ui/input'
@@ -36,7 +38,7 @@ function productSchema(t: TFunction) {
       .string()
       .trim()
       .max(2000, t('validation.maxLength', { max: 2000 })),
-    image: z.object({ id: z.string(), url: z.string() }).nullable(),
+    image: imageSchema(t),
   })
 }
 type ProductValues = z.infer<ReturnType<typeof productSchema>>
@@ -49,7 +51,7 @@ const EMPTY: ProductValues = {
   price: '',
   stock: '0',
   description: '',
-  image: null,
+  image: UNCHANGED_IMAGE,
 }
 
 const toValues = (product: Product): ProductValues => ({
@@ -57,20 +59,20 @@ const toValues = (product: Product): ProductValues => ({
   price: String(product.price),
   stock: String(product.stock),
   description: product.description ?? '',
+  image: UNCHANGED_IMAGE,
 })
 
-const toInput = ({ image, description, price, stock, ...values }: ProductValues) => ({
+const toChange = ({ description, price, stock, ...values }: ProductValues) => ({
   ...values,
   price: Number(price),
   stock: Number(stock),
   description: description || null,
-  image_id: image?.id ?? null,
 })
 
 /** Creates a product, or edits the given one. */
 export function ProductForm({ product, onClose }: { product?: Product; onClose: () => void }) {
   const { t } = useTranslation()
-  const save = useSaveProduct(product?.id)
+  const save = useSaveProduct(product)
   const form = useForm<ProductValues>({
     resolver: zodResolver(productSchema(t)),
     defaultValues: product ? toValues(product) : EMPTY,
@@ -79,12 +81,14 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
   const guard = useUnsavedChangesGuard({ isDirty, isSaving: save.isPending })
 
   const submit = form.handleSubmit((values) =>
-    save.mutate(toInput(values), {
+    save.mutate(toChange(values), {
       onSuccess: () => {
         toast.success(product ? t('products.updated') : t('products.created'))
         guard.leave(onClose)
       },
-      onError: (error) => showServerErrors(error, form.setError, FIELDS, { image_id: 'image' }),
+      onError: (error) =>
+        // `file` is what the upload calls the picture, `image_id` what the product calls it.
+        showServerErrors(error, form.setError, FIELDS, { file: 'image', image_id: 'image' }),
     }),
   )
 
@@ -133,29 +137,17 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
         <Field label={t('products.stock')} required error={errors.stock?.message}>
           {(control) => <Input {...control} inputMode="numeric" {...form.register('stock')} />}
         </Field>
-        <Field label={t('products.status')} required error={errors.status?.message}>
-          {(control) => (
-            <Controller
-              control={form.control}
-              name="status"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger {...control} ref={field.ref} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PRODUCT_STATUSES.map((status) => (
-                      <SelectItem key={status} value={status}>
-                        {t(`products.statuses.${status}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          )}
-        </Field>
       </div>
+      <ChoiceCards
+        legend={t('products.status')}
+        options={PRODUCT_STATUSES.map((value) => ({
+          value,
+          label: t(`products.statuses.${value}`),
+          description: t(`products.statusHints.${value}`),
+        }))}
+        field={form.register('status')}
+        error={errors.status?.message}
+      />
       <Field label={t('products.description')} error={errors.description?.message}>
         {(control) => <Textarea {...control} rows={4} {...form.register('description')} />}
       </Field>
@@ -165,6 +157,7 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
         render={({ field, fieldState }) => (
           <ImageField
             label={t('products.image')}
+            currentUrl={product?.image?.url}
             value={field.value}
             error={fieldState.error?.message}
             onChange={field.onChange}

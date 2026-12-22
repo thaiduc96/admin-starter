@@ -2,14 +2,18 @@
 
 Backend dùng ngôn ngữ nào cũng được, miễn trả lời đúng `contract/openapi.yaml`. File đó ghi từng endpoint, còn trang này ghi các quy tắc chung mà OpenAPI không diễn tả hết. API giả lập trong `src/mocks/handlers.ts` tuân theo cùng quy tắc, có thể đọc làm mẫu.
 
+Dùng Laravel thì đọc thêm [laravel.md](laravel.md).
+
 Phần lớn ngôn ngữ có công cụ sinh code từ OpenAPI: `oapi-codegen` (Go), `openapi-generator` (Rust, Ruby, PHP và nhiều ngôn ngữ khác).
 
 ## Địa chỉ và phiên đăng nhập
 
-- Mọi endpoint nằm dưới `/api/v1`, **cùng tên miền** với giao diện. Nhờ vậy không cần CORS.
+- Mọi endpoint nằm dưới `/api/v1`, **cùng tên miền** với giao diện. Nhờ vậy không cần CORS. Muốn đặt API dưới thư mục của ứng dụng, xem [deployment.md](deployment.md).
 - Đăng nhập xong, backend đặt cookie phiên `HttpOnly; Secure; SameSite=Lax`. Tên cookie tùy backend. Không trả token cho JavaScript.
 - Cấp mã phiên mới khi đăng nhập, hủy phiên phía máy chủ khi đăng xuất.
 - Khi tài khoản bị khóa hoặc bị xóa, các phiên đang mở của tài khoản đó phải hết hiệu lực.
+- Khi phiên đã hết, mọi endpoint cần đăng nhập trả `401`, không chuyển hướng. Giao diện giữ nguyên trang và hiện hộp đăng nhập phía trên, nên người dùng không mất những gì đang nhập. Người khác đăng nhập vào hộp đó thì giao diện bỏ hết dữ liệu của người trước.
+- Giao diện gọi lại `GET /auth/me` mỗi khi người dùng quay lại cửa sổ, để nhận ra người khác đã đăng nhập ở thẻ khác. Endpoint này cần trả lời nhanh.
 - Giới hạn số lần đăng nhập sai và trả `429`.
 - `/auth/config` cho trang đăng nhập biết cần hiện cách đăng nhập nào.
 
@@ -21,7 +25,7 @@ Giao diện gửi header `X-Requested-With: XMLHttpRequest` trong mọi request.
 
 1. Trình duyệt mở `GET /auth/microsoft/redirect?return_to=/products`.
 2. Backend chạy luồng OAuth (có `state` và PKCE), kiểm tra tài khoản có trong hệ thống, rồi đặt cookie phiên.
-3. Backend đưa trình duyệt về `return_to`. Chỉ nhận đường dẫn nội bộ: bắt đầu bằng một dấu `/`, ký tự tiếp theo không phải `/` hay `\`.
+3. Backend đưa trình duyệt về `return_to`. Chỉ nhận đường dẫn nội bộ: bắt đầu bằng đúng một dấu `/`, không chứa `\`, `..` (cả dạng `%2e%2e`) hay ký tự điều khiển.
 4. Nếu từ chối, đưa về `/login?error=<mã>`.
 
 `return_to` không chứa thư mục gốc của ứng dụng. Nếu giao diện chạy dưới `/quan-tri/`, backend tự thêm phần đó vào trước.
@@ -50,7 +54,9 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 - `sort` là tên trường, thêm `-` ở đầu để giảm dần. Chỉ cho sắp theo danh sách trường đã định, trường lạ thì bỏ qua. **Không ghép giá trị này thẳng vào SQL.**
 - Thêm `id` làm tiêu chí sắp xếp cuối để các dòng không nhảy trang khi trùng giá trị.
 - `q` nên tìm được cả khi gõ không dấu (`quat` ra `Quạt`). Với PostgreSQL, dùng extension `unaccent`.
-- `created_from` và `created_to` tính cả hai đầu, theo giờ Việt Nam.
+- `created_from` và `created_to` tính cả hai đầu, theo giờ Việt Nam. Giao diện cũng hiện mọi thời điểm theo giờ Việt Nam, dù máy người dùng đặt múi giờ khác.
+- Bộ lọc bật/tắt như `out_of_stock` chỉ được gửi khi bật (`out_of_stock=true`).
+- `ids` (xóa nhiều, xuất các dòng đã chọn) nhận từ 1 đến 100 id. Danh sách rỗng trả `422`, không hiểu là "tất cả". Khi xóa nhiều hơn, giao diện tự chia thành nhiều lần gửi.
 
 ## Lỗi
 
@@ -64,19 +70,29 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 }
 ```
 
-| HTTP | `code`              | Khi nào                                                                  |
-| ---- | ------------------- | ------------------------------------------------------------------------ |
-| 401  | `unauthenticated`   | Chưa đăng nhập hoặc hết phiên. Giao diện tự về trang đăng nhập           |
-| 403  | `forbidden`         | Không có quyền, hoặc thiếu header CSRF                                   |
-| 404  | `not_found`         | Không có bản ghi                                                         |
-| 409  | `conflict`          | Trạng thái hiện tại không cho phép, ví dụ xóa vai trò đang có người dùng |
-| 422  | `validation_failed` | Dữ liệu gửi lên sai                                                      |
-| 429  | `too_many_requests` | Thử quá nhiều lần                                                        |
-| 500  | `server_error`      | Lỗi máy chủ. Không trả chi tiết kỹ thuật                                 |
+| HTTP | `code`              | Khi nào                                                                                                      |
+| ---- | ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| 401  | `unauthenticated`   | Chưa đăng nhập hoặc hết phiên                                                                                |
+| 403  | `forbidden`         | Không có quyền, hoặc thiếu header CSRF                                                                       |
+| 404  | `not_found`         | Không có bản ghi                                                                                             |
+| 409  | `conflict`          | Trạng thái hiện tại không cho phép, ví dụ xóa vai trò đang có người dùng, hoặc bản ghi vừa bị người khác sửa |
+| 422  | `validation_failed` | Dữ liệu gửi lên sai                                                                                          |
+| 429  | `too_many_requests` | Thử quá nhiều lần                                                                                            |
+| 500  | `server_error`      | Lỗi máy chủ. Không trả chi tiết kỹ thuật                                                                     |
 
 - `message` và `fields` hiện thẳng cho người dùng, nên viết theo ngôn ngữ trong `Accept-Language` (`vi` hoặc `en`).
 - Khóa trong `fields` trùng tên trường đã gửi, để giao diện đặt lỗi đúng ô nhập.
 - Trả mọi trường sai trong một lần.
+
+## Hai người cùng sửa một bản ghi
+
+Mỗi bản ghi mà form sửa được (sản phẩm, người dùng, vai trò) có trường `version`. Khi sửa, giao diện gửi lại `version` của bản ghi lúc mở form. Nếu bản ghi đã có `version` khác, trả `409` và không lưu gì. Thiếu bước này, người lưu sau xóa mất thay đổi của người lưu trước mà không ai biết.
+
+- `version` là mã băm của **mọi trường form sửa được**, kể cả phần nằm ở bảng khác: vai trò của tài khoản, quyền của vai trò. Sắp xếp các danh sách đó trước khi băm. Giao diện không đọc nội dung của `version`, chỉ gửi lại.
+- Đừng dùng `updated_at` thay cho `version`. Lưu ở bảng nối không làm nó đổi, dữ liệu cũ có thể để trống, và nó đổi cả khi người dùng chỉ đăng nhập.
+- Không đưa mật khẩu vào mã băm: form để trống ô này thì mật khẩu giữ nguyên, nên không ghi đè gì.
+- So sánh **trong transaction, sau khi khóa dòng** của bản ghi. So sánh trước khi khóa thì hai lần lưu cùng lúc đều qua được.
+- Không gửi `version` thì bỏ qua bước này. Khi tạo mới cũng bỏ qua.
 
 ## Quyền
 
@@ -85,6 +101,8 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 - `GET /auth/me` trả danh sách quyền để giao diện ẩn nút. **Backend vẫn phải tự kiểm tra quyền ở mọi endpoint**, vì ẩn nút không ngăn được ai.
 - Vai trò `is_system` không sửa, không xóa được (`409`).
 - Không ai tự khóa hoặc tự xóa được chính mình (`409`).
+- Không ai thêm vào vai trò, hoặc gỡ khỏi vai trò, một quyền mà chính họ không có (`409`).
+- Không ai gán một vai trò có quyền mà họ không có, hoặc sửa, xóa một tài khoản có nhiều quyền hơn họ (`409`). Thiếu hai điều này, quyền "quản lý người dùng" đồng nghĩa với toàn quyền.
 
 ## Báo cáo
 
@@ -99,17 +117,29 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 
 ## File, nhập và xuất
 
-- `POST /files` nhận file, trả `id` và `url`. Bản ghi giữ file bằng `image_id`, ảnh đại diện bằng `avatar_id`.
+- `POST /files` nhận file, trả `id` và `url`. Bản ghi giữ file bằng `image_id`, ảnh đại diện bằng `avatar_id`. Giao diện chỉ tải ảnh lên khi người dùng bấm Lưu.
 - Kiểm tra loại file theo nội dung, không theo đuôi file. Không nhận SVG, vì SVG chạy được mã.
 - Nên dọn các file đã tải lên mà không bản ghi nào dùng.
 - Nhập và xuất trả `202` kèm một `Transfer` ở trạng thái `queued`, rồi chạy trong hàng đợi. Giao diện tự hỏi lại tiến độ.
 - Dòng lỗi khi nhập không làm hỏng các dòng khác: đếm vào `failed` và ghi lý do vào `errors` (tối đa 100 dòng).
 - Khi xuất, ô bắt đầu bằng `=`, `+`, `-`, `@` phải được ghi dạng chữ, để Excel không chạy như công thức.
-- `/transfers/{id}/download` trả file với `Content-Disposition: attachment`.
+- `/transfers/{id}/download` trả file với `Content-Disposition: attachment`. Tên file có dấu ghi trong `filename*=UTF-8''...`. Giao diện tải file bằng `fetch`, nên khi từ chối hãy trả lỗi JSON như mọi endpoint khác.
+
+### Gửi file cùng biểu mẫu
+
+Hợp đồng mẫu tách hai bước: `POST /files`, rồi gửi `image_id`. Chọn cách này khi làm mới, vì bản ghi luôn là JSON và một ảnh dùng được ở nhiều nơi.
+
+Backend có sẵn thường nhận file ngay trong biểu mẫu của bản ghi. Khi đó khai báo `multipart/form-data` trong hợp đồng và gửi bằng `multipart(...)` của `src/api/client.ts`:
+
+```ts
+api.POST('/products/{id}', { params: { path: { id } }, ...multipart({ name, image: file }) })
+```
+
+Biểu mẫu chỉ chứa chữ và file, nên backend nhận: `true`/`false` thành `1`/`0`, `null` và danh sách rỗng thành chữ rỗng, danh sách thành `ten[]`. Trường không đổi thì không gửi.
 
 ## Nhật ký thao tác
 
-Ghi lại khi thêm, sửa, xóa, nhập, xuất và đăng nhập. `changes` chỉ gồm trường đã đổi. Không bao giờ ghi mật khẩu.
+Ghi lại khi thêm, sửa, xóa, nhập, xuất và đăng nhập. `changes` chỉ gồm trường đã đổi. Không bao giờ ghi mật khẩu. `GET /activity?user_id=` lọc theo người thực hiện.
 
 ## Kiểm tra backend
 
@@ -121,4 +151,4 @@ npm run test:contract
 
 Bộ test gọi API thật và đối chiếu từng câu trả lời với hợp đồng. Nó **tạo và xóa dữ liệu**, nên chỉ chạy với cơ sở dữ liệu thử nghiệm. Tài khoản dùng để chạy cần có đủ quyền. Nếu cookie phiên có `Secure`, bộ test vẫn gửi được qua `http`.
 
-Nên chạy lệnh này trong CI của backend. Bộ test chưa kiểm tra luồng đăng nhập Microsoft, giới hạn số lần đăng nhập sai, việc hủy phiên khi khóa tài khoản, báo cáo, ảnh đại diện, đọc một người dùng hay một dòng nhật ký, và đánh dấu đọc từng thông báo; backend cần tự test các phần đó.
+Nên chạy lệnh này trong CI của backend. Bộ test gọi mọi endpoint, trừ chuyển hướng sang Microsoft. Nó chưa kiểm tra luồng đăng nhập Microsoft, việc đổi mật khẩu thành công (để không làm hỏng tài khoản dùng để test), giới hạn số lần đăng nhập sai, việc hủy phiên khi khóa tài khoản và ảnh đại diện; backend cần tự test các phần đó.

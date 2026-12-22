@@ -252,7 +252,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Export the filtered products in the background
+         * Export products in the background, the filtered ones or a few by id
          * @description Permission: products.export
          */
         post: operations["exportProducts"];
@@ -339,7 +339,7 @@ export interface paths {
         put?: never;
         /**
          * Create an account
-         * @description Permission: users.manage
+         * @description Permission: users.manage. A role with permissions you do not have cannot be given (409).
          */
         post: operations["createUser"];
         delete?: never;
@@ -364,13 +364,14 @@ export interface paths {
         get: operations["getUser"];
         /**
          * Update an account
-         * @description Permission: users.manage. A null password keeps the current one. Nobody can lock their own account (409).
+         * @description Permission: users.manage. A null password keeps the current one. Nobody can lock their own account, give
+         *     a role with permissions they do not have, or change an account that has more permissions than they have (409).
          */
         put: operations["updateUser"];
         post?: never;
         /**
          * Delete an account
-         * @description Permission: users.manage. Nobody can delete their own account (409).
+         * @description Permission: users.manage. Nobody can delete their own account, or one that has more permissions than they have (409).
          */
         delete: operations["deleteUser"];
         options?: never;
@@ -393,7 +394,7 @@ export interface paths {
         put?: never;
         /**
          * Create a role
-         * @description Permission: roles.manage
+         * @description Permission: roles.manage. Permissions you do not have cannot be given (409).
          */
         post: operations["createRole"];
         delete?: never;
@@ -414,7 +415,8 @@ export interface paths {
         get?: never;
         /**
          * Update a role
-         * @description Permission: roles.manage. A system role cannot change (409).
+         * @description Permission: roles.manage. A system role cannot change, and permissions you do not have cannot be added or
+         *     taken away (409).
          */
         put: operations["updateRole"];
         post?: never;
@@ -639,7 +641,15 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            version: components["schemas"]["RecordVersion"];
         };
+        /** @description Changes whenever something a form can edit has changed. Opaque. */
+        RecordVersion: string;
+        /**
+         * @description `version` of the record the form was filled from. When the record has another one by now, the update is
+         *     refused (409). Ignored when a record is created.
+         */
+        SeenVersion: string;
         ProductInput: {
             sku: string;
             name: string;
@@ -649,6 +659,7 @@ export interface components {
             stock: number;
             description: string | null;
             image_id: string | null;
+            version?: components["schemas"]["SeenVersion"];
         };
         FileInput: {
             /** Format: binary */
@@ -693,12 +704,14 @@ export interface components {
             id: string;
             name: string;
             email: string;
+            avatar_url: string | null;
             status: components["schemas"]["UserStatus"];
             roles: components["schemas"]["RoleRef"][];
             /** Format: date-time */
             last_login_at: string | null;
             /** Format: date-time */
             created_at: string;
+            version: components["schemas"]["RecordVersion"];
         };
         UserInput: {
             name: string;
@@ -708,6 +721,7 @@ export interface components {
             role_ids: string[];
             /** @description On create, null for an account that only signs in with Microsoft. On update, null keeps the current one. */
             password: string | null;
+            version?: components["schemas"]["SeenVersion"];
         };
         RoleRef: {
             id: string;
@@ -720,11 +734,13 @@ export interface components {
             is_system: boolean;
             permissions: components["schemas"]["Permission"][];
             users_count: number;
+            version: components["schemas"]["RecordVersion"];
         };
         RoleInput: {
             name: string;
             description: string | null;
             permissions: components["schemas"]["Permission"][];
+            version?: components["schemas"]["SeenVersion"];
         };
         /** @enum {string} */
         ActivityAction: "created" | "updated" | "deleted" | "imported" | "exported" | "signed_in";
@@ -1036,6 +1052,8 @@ export interface operations {
                 q?: components["parameters"]["Search"];
                 status?: components["schemas"]["ProductStatus"];
                 category?: components["schemas"]["ProductCategory"];
+                /** @description true keeps only the products with a stock of 0 */
+                out_of_stock?: boolean;
                 created_from?: components["parameters"]["CreatedFrom"];
                 /** @description Inclusive */
                 created_to?: components["parameters"]["CreatedTo"];
@@ -1112,6 +1130,7 @@ export interface operations {
         responses: {
             200: components["responses"]["Product"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
@@ -1198,10 +1217,13 @@ export interface operations {
                     q?: string;
                     status?: components["schemas"]["ProductStatus"];
                     category?: components["schemas"]["ProductCategory"];
+                    out_of_stock?: boolean;
                     /** Format: date */
                     created_from?: string;
                     /** Format: date */
                     created_to?: string;
+                    /** @description Only these products; the filters are then ignored */
+                    ids?: string[];
                 };
             };
         };
@@ -1342,6 +1364,7 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["User"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
@@ -1443,6 +1466,7 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["Role"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
@@ -1500,6 +1524,8 @@ export interface operations {
                 /** @description Free text */
                 q?: components["parameters"]["Search"];
                 action?: components["schemas"]["ActivityAction"];
+                /** @description What this account did */
+                user_id?: string;
                 created_from?: components["parameters"]["CreatedFrom"];
                 /** @description Inclusive */
                 created_to?: components["parameters"]["CreatedTo"];

@@ -1,14 +1,14 @@
-import i18n from '@/app/i18n'
-import { api, fileForm, unwrap } from './client'
+import { api, multipart, unwrap } from './client'
 import type { StoredFile } from './types'
 
-const MAX_IMAGE_MEGABYTES = 5
+const uploaded = new WeakMap<File, StoredFile>()
 
-/** Stores an image and gives the id a record refers to it by. Refuses a too large one before sending it. */
+/**
+ * Stores an image and gives the id a record refers to it by. Check it with `checkImage` first. The same
+ * file is sent once: a form that was refused sends its picture again with every attempt.
+ */
 export async function uploadImage(file: File): Promise<StoredFile> {
-  if (file.size > MAX_IMAGE_MEGABYTES * 1024 * 1024)
-    throw new Error(i18n.t('upload.tooLarge', { size: MAX_IMAGE_MEGABYTES }))
-  return (await unwrap(api.POST('/files', fileForm(file)))).data
+  const stored = uploaded.get(file) ?? (await unwrap(api.POST('/files', multipart({ file })))).data
+  uploaded.set(file, stored)
+  return stored
 }
-
-export const IMAGE_TYPES = 'image/png,image/jpeg,image/webp'

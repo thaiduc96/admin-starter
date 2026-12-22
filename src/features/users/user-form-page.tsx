@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useRoles } from '@/features/roles/api'
 import { useSaveUser, useUser } from './api'
@@ -51,13 +52,44 @@ const userSchema = (t: TFunction) =>
   })
 type UserValues = z.infer<ReturnType<typeof userSchema>>
 
+/** The roles as a list of checkboxes. */
+function RoleChoice({ value, onChange }: { value: string[]; onChange: (value: string[]) => void }) {
+  const { t } = useTranslation()
+  const { data: roles, error } = useRoles()
+  if (error && !roles) return <p className="text-danger">{error.message}</p>
+  if (!roles) return <Skeleton className="h-24" />
+  if (roles.length === 0) return <p className="text-muted-foreground">{t('users.noRoleYet')}</p>
+  return (
+    <fieldset>
+      <legend className="sr-only">{t('users.roles')}</legend>
+      <div className="divide-y rounded-lg border">
+        {roles.map((role) => (
+          <Label key={role.id} className="items-start px-4 py-3 font-normal">
+            <Checkbox
+              checked={value.includes(role.id)}
+              onCheckedChange={(checked) =>
+                onChange(checked ? [...value, role.id] : value.filter((id) => id !== role.id))
+              }
+            />
+            <span className="min-w-0">
+              <span className="block font-medium break-words">{role.name}</span>
+              {role.description && (
+                <span className="mt-1 block leading-snug text-muted-foreground">{role.description}</span>
+              )}
+            </span>
+          </Label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
 /** Creates an account, or edits the given one. The sample of a form that is a page of its own. */
 function UserForm({ user }: { user?: User }) {
   const { t } = useTranslation()
   const me = useMe()
   const navigate = useNavigate()
-  const { data: roles = [] } = useRoles()
-  const save = useSaveUser(user?.id)
+  const save = useSaveUser(user)
   const form = useForm<UserValues>({
     resolver: zodResolver(userSchema(t)),
     defaultValues: {
@@ -121,33 +153,7 @@ function UserForm({ user }: { user?: User }) {
         <Controller
           control={form.control}
           name="role_ids"
-          render={({ field }) => (
-            <fieldset>
-              <legend className="sr-only">{t('users.roles')}</legend>
-              <div className="divide-y rounded-lg border">
-                {roles.map((role) => (
-                  <Label key={role.id} className="items-start px-4 py-3 font-normal">
-                    <Checkbox
-                      checked={field.value.includes(role.id)}
-                      onCheckedChange={(checked) =>
-                        field.onChange(
-                          checked ? [...field.value, role.id] : field.value.filter((id) => id !== role.id),
-                        )
-                      }
-                    />
-                    <span className="min-w-0">
-                      <span className="block font-medium">{role.name}</span>
-                      {role.description && (
-                        <span className="mt-1 block leading-snug text-muted-foreground">
-                          {role.description}
-                        </span>
-                      )}
-                    </span>
-                  </Label>
-                ))}
-              </div>
-            </fieldset>
-          )}
+          render={({ field }) => <RoleChoice value={field.value} onChange={field.onChange} />}
         />
       </FormSection>
 
