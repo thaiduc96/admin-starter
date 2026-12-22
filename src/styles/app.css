@@ -139,6 +139,19 @@
 }
 
 @layer base {
+  /* shadcn/ui draws the same tick for "some of them" as for "all of them". */
+  [data-slot='checkbox'][data-state='indeterminate'] [data-slot='checkbox-indicator'] {
+    & svg {
+      display: none;
+    }
+    &::after {
+      width: 0.5rem;
+      height: 2px;
+      border-radius: 1px;
+      background-color: var(--primary);
+      content: '';
+    }
+  }
   * {
     @apply border-border outline-ring/50;
   }
