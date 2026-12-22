@@ -43,10 +43,16 @@ export const meQuery = queryOptions({
   },
 })
 
+/** A question still under way was asked before this, so its late answer must not win. */
+function setAccount(client: QueryClient, me: Me | null) {
+  void client.cancelQueries({ queryKey: ME_KEY })
+  client.setQueryData<SignedIn | null>(ME_KEY, me)
+}
+
 /** After signing in on this page. */
 export function startSession(client: QueryClient, me: Me) {
   welcome(client, me)
-  client.setQueryData<SignedIn | null>(ME_KEY, me)
+  setAccount(client, me)
 }
 
 /** For any request the server refused as a guest's. However many there are, they make one dialog. */
@@ -57,5 +63,5 @@ export function endSession(client: QueryClient) {
 /** Lets go of the account: the layout then leaves for the login page. */
 export function forgetAccount(client: QueryClient) {
   client.removeQueries(PAGE_DATA)
-  client.setQueryData<SignedIn | null>(ME_KEY, null)
+  setAccount(client, null)
 }

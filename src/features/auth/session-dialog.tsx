@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { forgetAccount, ME_KEY } from '@/app/session'
+import { forgetAccount } from '@/app/session'
 import { useMayDiscardPage } from '@/components/form/unsaved-changes'
 import { Modal } from '@/components/modal'
 import { Button } from '@/components/ui/button'
@@ -15,20 +14,6 @@ export function SessionDialog({ email }: { email: string }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const mayDiscard = useMayDiscardPage()
-
-  useEffect(() => {
-    const askWhoIsSignedIn = () => {
-      if (document.visibilityState === 'visible')
-        void queryClient.refetchQueries({ queryKey: ME_KEY }, { cancelRefetch: false })
-    }
-    // Coming back from another tab, or from another window beside this one.
-    document.addEventListener('visibilitychange', askWhoIsSignedIn)
-    window.addEventListener('focus', askWhoIsSignedIn)
-    return () => {
-      document.removeEventListener('visibilitychange', askWhoIsSignedIn)
-      window.removeEventListener('focus', askWhoIsSignedIn)
-    }
-  }, [queryClient])
 
   const changeAccount = async () => {
     if (await mayDiscard()) forgetAccount(queryClient)

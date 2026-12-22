@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { App } from '@/app/app'
 import { queryClient } from '@/app/query-client'
 import { createAppRouter } from '@/app/router'
-import { db } from '@/mocks/db'
+import { db, toMe } from '@/mocks/db'
 import { server } from '@/mocks/server'
 
 const COMPILE_TIMEOUT_MS = 60_000
@@ -103,6 +103,20 @@ describe('a session that ends while the app is open', () => {
   const SESSION_ENDED = { name: 'Phiên đăng nhập đã hết' }
   const signInDialog = async () => within(await screen.findByRole('dialog', SESSION_ENDED))
 
+  const comeBack = () => act(() => void window.dispatchEvent(new Event('focus')))
+
+  /** The next question who is signed in gets this answer, but only once the returned function is called. */
+  function holdNextMe(response: Response) {
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    server.use(http.get('*/api/v1/auth/me', () => released.then(() => response), { once: true }))
+    return () =>
+      act(async () => {
+        release()
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      })
+  }
+
   /** A new product half typed in, and a save that the server refuses because the session is over. */
   async function saveTooLate() {
     const app = openApp('/products?form=new')
@@ -128,6 +142,39 @@ describe('a session that ends while the app is open', () => {
     await waitFor(() => expect(db.products[0]?.sku).toBe('DO-1'))
   })
 
+  it('notices another account on coming back, though nothing was refused', async () => {
+    openApp('/products')
+    await screen.findByText('LI-1000')
+    db.sessionUserId = VIEWER
+    comeBack()
+    expect(await screen.findByRole('heading', { name: 'Xin chào, Người chỉ xem' })).toBeVisible()
+    expect(cachedAreas()).not.toContain('products')
+  })
+
+  it('is not ended again by an answer from before the sign-in', async () => {
+    const { user } = await saveTooLate()
+    const arrive = holdNextMe(
+      HttpResponse.json({ error: { code: 'unauthenticated', message: '' } }, { status: 401 }),
+    )
+    comeBack()
+    await user.type(await (await signInDialog()).findByLabelText('Mật khẩu'), 'password{Enter}')
+    await waitFor(() => expect(screen.queryByRole('dialog', SESSION_ENDED)).not.toBeInTheDocument())
+    await arrive()
+    expect(screen.queryByRole('dialog', SESSION_ENDED)).not.toBeInTheDocument()
+  })
+
+  it('stays signed out when an answer from before the sign-out arrives', async () => {
+    const { user, router } = openApp('/products')
+    await screen.findByText('LI-1000')
+    const arrive = holdNextMe(HttpResponse.json({ data: toMe(db.users.find(({ id }) => id === ADMIN)!) }))
+    comeBack()
+    await user.click(screen.getByRole('button', { name: 'Quản trị viên' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Đăng xuất' }))
+    expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeVisible()
+    await arrive()
+    expect(router.state.location.href).toBe('/login')
+  })
+
   it('can still change the account when it ended over an open question', async () => {
     const { user, router } = openApp('/products?form=new')
     await user.type((await panel()).getByLabelText(/Tên sản phẩm/), 'Đèn gõ dở')
@@ -144,7 +191,7 @@ describe('a session that ends while the app is open', () => {
   it('starts over when somebody else has signed in, also in another tab', async () => {
     const { router } = await saveTooLate()
     db.sessionUserId = VIEWER
-    act(() => void window.dispatchEvent(new Event('focus')))
+    comeBack()
     expect(await screen.findByRole('heading', { name: 'Xin chào, Người chỉ xem' })).toBeVisible()
     expect(router.state.location.href).toBe('/')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

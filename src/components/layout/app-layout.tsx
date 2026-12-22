@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Outlet, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { MeContext } from '@/app/auth'
-import { meQuery } from '@/app/session'
+import { ME_KEY, meQuery } from '@/app/session'
 import { useTheme } from '@/app/theme'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { SessionDialog } from '@/features/auth/session-dialog'
@@ -23,10 +23,31 @@ const isSidebarOpen = () =>
     : window.matchMedia(WIDE_SCREEN).matches
 
 /**
+ * Asks who is signed in on every return to this window, since another one may have signed in as somebody
+ * else. TanStack Query would ask only when its answer is old, and not after a window beside this one.
+ */
+function useAskWhoIsSignedIn() {
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    const ask = () => {
+      if (document.visibilityState === 'visible')
+        void queryClient.refetchQueries({ queryKey: ME_KEY }, { cancelRefetch: false })
+    }
+    document.addEventListener('visibilitychange', ask)
+    window.addEventListener('focus', ask)
+    return () => {
+      document.removeEventListener('visibilitychange', ask)
+      window.removeEventListener('focus', ask)
+    }
+  }, [queryClient])
+}
+
+/**
  * The account the pages below are for. Without one, after signing out, it leaves for the login page. When
  * somebody else has signed in, it takes the pages off the screen and begins again at the start page.
  */
 function useAccountOfPages() {
+  useAskWhoIsSignedIn()
   const { data: me } = useQuery(meQuery)
   const navigate = useNavigate()
   const id = me?.id

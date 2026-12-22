@@ -13,6 +13,7 @@ Phần lớn ngôn ngữ có công cụ sinh code từ OpenAPI: `oapi-codegen` (
 - Cấp mã phiên mới khi đăng nhập, hủy phiên phía máy chủ khi đăng xuất.
 - Khi tài khoản bị khóa hoặc bị xóa, các phiên đang mở của tài khoản đó phải hết hiệu lực.
 - Khi phiên đã hết, mọi endpoint cần đăng nhập trả `401`, không chuyển hướng. Giao diện giữ nguyên trang và hiện hộp đăng nhập phía trên, nên người dùng không mất những gì đang nhập. Người khác đăng nhập vào hộp đó thì giao diện bỏ hết dữ liệu của người trước.
+- Giao diện gọi lại `GET /auth/me` mỗi khi người dùng quay lại cửa sổ, để nhận ra người khác đã đăng nhập ở thẻ khác. Endpoint này cần trả lời nhanh.
 - Giới hạn số lần đăng nhập sai và trả `429`.
 - `/auth/config` cho trang đăng nhập biết cần hiện cách đăng nhập nào.
 

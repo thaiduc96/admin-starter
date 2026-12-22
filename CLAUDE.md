@@ -32,7 +32,7 @@ npx vitest run src/test/app.test.tsx -t "permissions"
 - Dates and times are shown in Vietnam time (`src/lib/format.ts`), like the days the API filters by.
 - Every form calls `useUnsavedChangesGuard` and leaves with `leave(...)` after a save. It tells the open form by the path, `?form=` and `?tab=`.
 - A mutation behind a form sets `meta: { showsFieldErrors: true }`; without it a refusal (422 or 409) also shows as a toast. The form shows `errors.root` itself, with `FormError`; `FormSheet` and `FormPage` take it as `error`.
-- When the session ends, the page stays and `SessionDialog` lies over it, so nothing typed is lost. `src/app/session.ts` holds the rules: a 401 only marks the account as `hasEnded`; the same account goes on where it was; another one empties the query cache and starts at `/`. Never set `ME_KEY` to null, close or navigate because of a 401.
+- When the session ends, the page stays and `SessionDialog` lies over it, so nothing typed is lost. `src/app/session.ts` holds the rules: a 401 only marks the account as `hasEnded`; the same account goes on where it was; another one empties the query cache and starts at `/`. The layout asks `/auth/me` again on every return to the window. Never set `ME_KEY` to null, close or navigate because of a 401.
 - The record of an edit form is read with `READ_FOR_FORM`, never taken from a list, and its `version` goes back with the save. Reading it again under an open form would switch that check off.
 - Build a drawer on `Drawer` and any other dialog on `Modal`: they give the focus back, stay open when a toast is clicked, and speak the user's language.
 - `public/theme.js` paints the theme before the app loads (the CSP forbids an inline script). Keep it in step with `src/app/theme.tsx`.
