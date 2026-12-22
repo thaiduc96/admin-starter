@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useNotifications, useReadAllNotifications } from './api'
 import { NotificationItem } from './notification-item'
 import type { NotificationSearch } from './search'
@@ -32,6 +32,45 @@ export function NotificationsPage() {
   )
   const goToPage = useCallback((page: number) => update({ page: page === 1 ? undefined : page }), [update])
   useLastPageWhenBeyond(data?.meta, query.isFetching, goToPage)
+
+  const list = (
+    <section className="overflow-hidden rounded-lg border bg-card" aria-busy={query.isFetching}>
+      {error && (
+        <EmptyState icon={TriangleAlertIcon} title={t('table.loadFailed')} hint={error.message}>
+          <Button variant="outline" onClick={() => void query.refetch()}>
+            {t('common.retry')}
+          </Button>
+        </EmptyState>
+      )}
+      {!data && !error && (
+        <div className="space-y-4 p-5">
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+        </div>
+      )}
+      {data?.data.length === 0 && (
+        <EmptyState
+          icon={BellIcon}
+          title={search.unread ? t('notifications.allRead') : t('notifications.empty')}
+        />
+      )}
+      {data && data.data.length > 0 && (
+        <ul className={`divide-y transition-opacity ${query.isPlaceholderData ? 'opacity-60' : ''}`}>
+          {data.data.map((notification) => (
+            <NotificationItem key={notification.id} notification={notification} />
+          ))}
+        </ul>
+      )}
+      {data && data.meta.total > 0 && (
+        <Pagination
+          meta={data.meta}
+          onPageChange={goToPage}
+          onPageSizeChange={(per_page) => update({ per_page, page: undefined })}
+        />
+      )}
+    </section>
+  )
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
@@ -61,44 +100,12 @@ export function NotificationsPage() {
             )}
           </TabsTrigger>
         </TabsList>
+        {[ALL, UNREAD].map((tab) => (
+          <TabsContent key={tab} value={tab} className="mt-2">
+            {list}
+          </TabsContent>
+        ))}
       </Tabs>
-
-      <section className="overflow-hidden rounded-lg border bg-card" aria-busy={query.isFetching}>
-        {error && (
-          <EmptyState icon={TriangleAlertIcon} title={t('table.loadFailed')} hint={error.message}>
-            <Button variant="outline" onClick={() => void query.refetch()}>
-              {t('common.retry')}
-            </Button>
-          </EmptyState>
-        )}
-        {!data && !error && (
-          <div className="space-y-4 p-5">
-            <Skeleton className="h-10" />
-            <Skeleton className="h-10" />
-            <Skeleton className="h-10" />
-          </div>
-        )}
-        {data?.data.length === 0 && (
-          <EmptyState
-            icon={BellIcon}
-            title={search.unread ? t('notifications.allRead') : t('notifications.empty')}
-          />
-        )}
-        {data && data.data.length > 0 && (
-          <ul className={`divide-y transition-opacity ${query.isPlaceholderData ? 'opacity-60' : ''}`}>
-            {data.data.map((notification) => (
-              <NotificationItem key={notification.id} notification={notification} />
-            ))}
-          </ul>
-        )}
-        {data && data.meta.total > 0 && (
-          <Pagination
-            meta={data.meta}
-            onPageChange={goToPage}
-            onPageSizeChange={(per_page) => update({ per_page, page: undefined })}
-          />
-        )}
-      </section>
     </div>
   )
 }

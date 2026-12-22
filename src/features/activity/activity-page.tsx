@@ -106,7 +106,7 @@ function ActivityDetail({ entry, onClose }: { entry: Activity; onClose: () => vo
 }
 
 /** The entry named by `?entry=`: from the page that is on screen, or else from the server. */
-function useEntryFromAddress(id: string | undefined, listed: Activity[] | undefined, onClose: () => void) {
+function useEntryFromAddress(id: string | undefined, listed: Activity[] | undefined, onMissing: () => void) {
   const fromList = listed?.find((entry) => entry.id === id)
   const { data, error } = useQuery({
     queryKey: ['activity', 'entry', id],
@@ -114,7 +114,7 @@ function useEntryFromAddress(id: string | undefined, listed: Activity[] | undefi
     queryFn: async () =>
       (await unwrap(api.GET('/activity/{id}', { params: { path: { id: id ?? '' } } }))).data,
   })
-  useCloseOnError(error, onClose)
+  useCloseOnError(error, onMissing)
   return id === undefined ? undefined : (fromList ?? data)
 }
 
@@ -124,17 +124,19 @@ export function ActivityPage() {
   const navigate = route.useNavigate()
   const update = useListSearchUpdate<ActivitySearch>()
   const setEntry = useCallback(
-    (id: string | undefined) => void navigate({ search: (previous) => ({ ...previous, entry: id }) }),
+    (id: string | undefined, replace = false) =>
+      void navigate({ search: (previous) => ({ ...previous, entry: id }), replace }),
     [navigate],
   )
   const closeEntry = useCallback(() => setEntry(undefined), [setEntry])
+  const dropEntry = useCallback(() => setEntry(undefined, true), [setEntry])
   const columns = useMemo(() => activityColumns(t), [t])
   const query = useQuery({
     queryKey: ['activity', search],
     queryFn: () => unwrap(api.GET('/activity', { params: { query: search } })),
     placeholderData: keepPreviousData,
   })
-  const entry = useEntryFromAddress(entryId, query.data?.data, closeEntry)
+  const entry = useEntryFromAddress(entryId, query.data?.data, dropEntry)
 
   return (
     <>

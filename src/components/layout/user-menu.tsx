@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { LanguagesIcon, LogOutIcon, SettingsIcon, SunMoonIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useLogout, useMe } from '@/app/auth'
+import { useMe } from '@/app/auth'
 import { LANGUAGES } from '@/app/i18n'
 import { THEMES, useTheme, type Theme } from '@/app/theme'
 import { Button } from '@/components/ui/button'
@@ -19,11 +19,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { UserAvatar } from '@/components/user-avatar'
+import { useSignOut } from './use-sign-out'
 
 export function UserMenu() {
   const { t, i18n } = useTranslation()
   const me = useMe()
-  const logout = useLogout()
+  const signOut = useSignOut()
   const { theme, setTheme } = useTheme()
 
   return (
@@ -79,7 +80,7 @@ export function UserMenu() {
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => logout.mutate()}>
+        <DropdownMenuItem onSelect={() => void signOut()}>
           <LogOutIcon />
           {t('auth.logout')}
         </DropdownMenuItem>

@@ -10,7 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { useDiscardQuestion } from './unsaved-changes'
+import { useDiscardQuestion, useUnsavedChangesGuard } from './unsaved-changes'
 
 interface FormSheetProps {
   title: string
@@ -39,6 +39,7 @@ export function FormSheet({
 }: FormSheetProps) {
   const { t } = useTranslation()
   const mayDiscard = useDiscardQuestion()
+  useUnsavedChangesGuard(isDirty)
   const formId = useId()
 
   const requestClose = async () => {

@@ -5,7 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 /* The look of the app. To rebrand a project,
-   change the values here; components only use the token names. */
+   change the values here; components only use the token names.
+   A new --background also goes in public/theme.js, which paints it before this file loads. */
 :root {
   --radius: 0.5rem;
   --background: #f5f7fa;

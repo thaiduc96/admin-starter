@@ -2,7 +2,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { LogOutIcon, MoonIcon, PackagePlusIcon, SearchIcon, SunIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isAllowed, useCan, useLogout, useMe } from '@/app/auth'
+import { isAllowed, useCan, useMe } from '@/app/auth'
 import { NAVIGATION } from '@/app/navigation'
 import { useTheme } from '@/app/theme'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command'
+import { useSignOut } from './use-sign-out'
 
 const IS_MAC = /mac/i.test(navigator.userAgent)
 
@@ -22,7 +23,7 @@ export function CommandMenu() {
   const [isOpen, setIsOpen] = useState(false)
   const navigate = useNavigate()
   const me = useMe()
-  const logout = useLogout()
+  const signOut = useSignOut()
   const { setTheme } = useTheme()
   const canCreateProduct = useCan('products.create')
   const pages = NAVIGATION.flatMap((group) => group.items).filter((item) => isAllowed(me, item.anyOf))
@@ -90,7 +91,7 @@ export function CommandMenu() {
               <MoonIcon />
               {t('settings.theme')}: {t('settings.themes.dark')}
             </CommandItem>
-            <CommandItem onSelect={run(() => logout.mutate())}>
+            <CommandItem onSelect={run(() => void signOut())}>
               <LogOutIcon />
               {t('auth.logout')}
             </CommandItem>

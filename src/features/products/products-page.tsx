@@ -103,13 +103,22 @@ const productColumns = (t: TFunction): Column<Product>[] => [
 ]
 
 /** The form named by `?form=`, so a link can open it and the back button closes it. */
-function ProductFormFromAddress({ form, onClose }: { form: string | undefined; onClose: () => void }) {
+function ProductFormFromAddress({
+  form,
+  onClose,
+  onMissing,
+}: {
+  form: string | undefined
+  onClose: () => void
+  /** Replaces the address, so the back button does not return to a product that is gone. */
+  onMissing: () => void
+}) {
   const isNew = form === 'new'
   const canCreate = useCan('products.create')
   const canUpdate = useCan('products.update')
   const { data: product, error } = useProduct(isNew || !canUpdate ? undefined : form)
 
-  useCloseOnError(error, onClose)
+  useCloseOnError(error, onMissing)
 
   if (isNew) return canCreate ? <ProductForm onClose={onClose} /> : null
   return product && form ? <ProductForm key={product.id} product={product} onClose={onClose} /> : null
@@ -131,10 +140,14 @@ export function ProductsPage() {
   const canDelete = useCan('products.delete')
   const columns = useMemo(() => productColumns(t), [t])
 
-  const { openForm, closeForm } = useMemo(() => {
-    const setForm = (next: string | undefined) =>
-      void navigate({ search: (previous) => ({ ...previous, form: next }) })
-    return { openForm: setForm, closeForm: () => setForm(undefined) }
+  const { openForm, closeForm, dropForm } = useMemo(() => {
+    const setForm = (next: string | undefined, replace = false) =>
+      void navigate({ search: (previous) => ({ ...previous, form: next }), replace })
+    return {
+      openForm: (next: string) => setForm(next),
+      closeForm: () => setForm(undefined),
+      dropForm: () => setForm(undefined, true),
+    }
   }, [navigate])
 
   const deleteProducts = async (ids: string[]) => {
@@ -257,7 +270,7 @@ export function ProductsPage() {
         }
       />
 
-      <ProductFormFromAddress form={form} onClose={closeForm} />
+      <ProductFormFromAddress form={form} onClose={closeForm} onMissing={dropForm} />
       {isImporting && <ImportDialog onClose={() => setIsImporting(false)} />}
     </>
   )
