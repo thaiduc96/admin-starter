@@ -25,9 +25,9 @@ The interface starts in Vietnamese. To switch to English, use the user menu or t
 ## What's included
 
 - **Accounts:** password and Microsoft sign-in, password change, profile with avatar
-- **Administration:** users, roles, permissions and an activity log
+- **Administration:** users, roles with a permission table, and an activity log
 - **Dashboard:** key figures and charts
-- **Sample list screen (products):** search, filters, sorting, paging, bulk selection, image upload, and Excel import and export that run in the background
+- **Sample list screen (products):** search, filters, sorting, paging, selection across pages, details in a side panel that has its own address, image upload, and Excel import and export that run in the background
 - **Sample report:** grouping, date range, chart, table with totals, CSV export and printing
 - **Notifications:** unread filter, mark one or all as read
 - **Two form styles:** a side drawer (products, roles) and a full page (users)
@@ -45,7 +45,7 @@ Microsoft sign-in needs a real backend, so the sample login page does not show i
    ```
 
 2. Set the app's name and default colour in `.env`. See [theming](docs/theming.md).
-3. Build a backend that follows the contract. See the [backend guide](docs/backend-guide.md).
+3. Build a backend that follows the contract. See the [backend guide](docs/backend-guide.md), and [Laravel](docs/laravel.md) if the app goes into a Laravel project.
 4. Add your own screens, then remove the sample products. See [adding a screen](docs/new-screen.md).
 5. Deploy it. See [deployment](docs/deployment.md).
 
@@ -79,14 +79,14 @@ npm run test:contract
 
 The defaults are in `.env`. Override them in `.env.local` or in the build environment. A Docker build ignores `.env.local` and accepts only `VITE_APP_NAME` and `VITE_ACCENT_COLOR`, as build arguments; change the others in `.env`.
 
-| Variable            | Default         | Purpose                                                                |
-| ------------------- | --------------- | ---------------------------------------------------------------------- |
-| `VITE_APP_NAME`     | `Admin Starter` | Name shown in the app                                                  |
-| `VITE_ACCENT_COLOR` | `#f26524`       | Main colour until a user picks another                                 |
-| `VITE_BASE_PATH`    | `/`             | Folder the app is served from, with a slash at both ends               |
-| `VITE_API_URL`      | `/api/v1`       | Base URL of the API                                                    |
-| `VITE_API_MOCK`     | `false`         | `true` uses the mock API; `.env.development` sets it for `npm run dev` |
-| `API_PROXY_TARGET`  | not set         | Backend that the dev server forwards `/api` to                         |
+| Variable            | Default         | Purpose                                                                                                                             |
+| ------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_APP_NAME`     | `Admin Starter` | Name shown in the app                                                                                                               |
+| `VITE_ACCENT_COLOR` | `#f26524`       | Main colour until a user picks another                                                                                              |
+| `VITE_BASE_PATH`    | `/`             | Folder the app is served from, with a slash at both ends. A backend can change it at run time, see [deployment](docs/deployment.md) |
+| `VITE_API_URL`      | `/api/v1`       | Base URL of the API. Without a slash in front (`api/v1`), it is below the folder of the app                                         |
+| `VITE_API_MOCK`     | `false`         | `true` uses the mock API; `.env.development` sets it for `npm run dev`                                                              |
+| `API_PROXY_TARGET`  | not set         | Backend that the dev server forwards the API to                                                                                     |
 
 `VITE_*` values are built into the app and visible in the browser, so never put a secret in them. Never deploy a build made with `VITE_API_MOCK=true`: anyone could sign in with the sample accounts.
 
@@ -114,7 +114,7 @@ src/app/           router, authentication, permissions, navigation, theme, i18n
 src/components/    shared components (ui/ holds shadcn/ui)
 src/features/      one folder per screen
 src/hooks/         shared React hooks
-src/lib/           helpers: colours, CSV, formatting
+src/lib/           helpers: colours, CSV, files, formatting
 src/locales/       Vietnamese and English text
 src/mocks/         mock API
 src/styles/        global styles and colour tokens

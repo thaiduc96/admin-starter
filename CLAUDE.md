@@ -18,14 +18,20 @@ npx vitest run src/test/app.test.tsx -t "permissions"
 - A new list screen copies `src/features/products`; a full-page form copies `src/features/users/user-form-page.tsx`; a report copies `src/features/reports`. Steps: `docs/new-screen.md`.
 - No text in components: add it to `src/locales/vi.ts` (the source of truth) and `en.ts`.
 - No raw colours: use the tokens of `src/styles/app.css`. `src/lib/accent.ts` derives the ones that depend on the user's main colour.
-- List state (page, sort, filters, open form) lives in the address, not in `useState`.
+- List state (page, sort, filters, open details `?view=`, open form `?form=`) lives in the address, not in `useState`. Open and close panels with `usePanels`.
 - `src/components/ui` is shadcn/ui as generated. Wrap it instead of editing it.
 - Hiding a button is not security; the backend checks every permission.
 
 ## Gotchas
 
+- Two addresses: `config.basePath` is where the app is opened (`<meta name="base-path">`, which a backend may rewrite), `import.meta.env.BASE_URL` is where the built files are. Links and API calls use the first, files of `public/` the second.
+- Search params are plain (`?view=12`), not JSON, so an id arrives in the schema as a number: declare it, and any free text, with `optionalText` of `list-search.ts`.
+- `src/app/new-release.ts` reloads once when a page's file is gone after a deploy. A missing file must answer 404, never `index.html`.
+- Close the panel of a deleted record before its list is read again, or the open panel asks for it and reports "not found".
+- A form with a file in it goes through `multipart(...)`; openapi-fetch would send JSON.
+- Dates and times are shown in Vietnam time (`src/lib/format.ts`), like the days the API filters by.
 - Every form calls `useUnsavedChangesGuard` and leaves with `leave(...)` after a save. It tells the open form by the path, `?form=` and `?tab=`.
-- A mutation behind a form sets `meta: { showsFieldErrors: true }`; without it a 422 also shows as a toast.
+- A mutation behind a form sets `meta: { showsFieldErrors: true }`; without it a refusal (422 or 409) also shows as a toast. The form shows `errors.root` itself, with `FormError`; `FormSheet` and `FormPage` take it as `error`.
 - `public/theme.js` paints the theme before the app loads (the CSP forbids an inline script). Keep it in step with `src/app/theme.tsx`.
 - `src/main.tsx` tests `import.meta.env.VITE_API_MOCK` literally so the build can drop the mock. Going through `config` would ship it.
 - Toasts render outside the router: no `<Link>` in them, use an `action` with `useNavigate`.

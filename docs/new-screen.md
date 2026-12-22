@@ -2,16 +2,16 @@
 
 ## Chọn mẫu để chép
 
-| Cần làm                        | Chép từ                                                 |
-| ------------------------------ | ------------------------------------------------------- |
-| Danh sách có lọc, form ngắn    | `src/features/products` (form trong ngăn kéo)           |
-| Form dài, nhiều nhóm thông tin | `src/features/users/user-form-page.tsx` (form cả trang) |
-| Xem chi tiết, không sửa        | `src/features/activity` (ngăn kéo chỉ đọc)              |
-| Báo cáo                        | `src/features/reports`                                  |
-| Chỉ số và biểu đồ              | `src/features/dashboard`                                |
-| Danh sách không phải bảng      | `src/features/notifications`                            |
+| Cần làm                        | Chép từ                                                   |
+| ------------------------------ | --------------------------------------------------------- |
+| Danh sách có lọc, form ngắn    | `src/features/products` (chi tiết và form trong ngăn kéo) |
+| Form dài, nhiều nhóm thông tin | `src/features/users/user-form-page.tsx` (form cả trang)   |
+| Xem chi tiết, không sửa        | `src/features/activity` (ngăn kéo chỉ đọc)                |
+| Báo cáo                        | `src/features/reports`                                    |
+| Chỉ số và biểu đồ              | `src/features/dashboard`                                  |
+| Danh sách không phải bảng      | `src/features/notifications`                              |
 
-Bộ lọc, trang đang xem và form đang mở luôn nằm trên địa chỉ, để gửi link và bấm nút quay lại được.
+Bộ lọc, trang đang xem, bản ghi đang xem (`?view=12`) và form đang mở (`?form=12`, `?form=new`) luôn nằm trên địa chỉ, để gửi link và bấm nút quay lại được.
 
 ## Các bước
 
@@ -29,14 +29,15 @@ Ví dụ thêm màn hình "Đơn hàng" (`orders`), chép từ màn hình mẫu 
 
 4. **Màn hình.** Chép `src/features/products` thành `src/features/orders`:
 
-   | File                | Nội dung                              |
-   | ------------------- | ------------------------------------- |
-   | `api.ts`            | Các hook gọi API                      |
-   | `options.ts`        | Danh sách trạng thái và màu của chúng |
-   | `search.ts`         | Bộ lọc nằm trên địa chỉ trang         |
-   | `product-form.tsx`  | Form thêm và sửa                      |
-   | `import-dialog.tsx` | Hộp nhập Excel (xóa nếu không cần)    |
-   | `products-page.tsx` | Trang danh sách                       |
+   | File                 | Nội dung                              |
+   | -------------------- | ------------------------------------- |
+   | `api.ts`             | Các hook gọi API                      |
+   | `options.ts`         | Danh sách trạng thái và màu của chúng |
+   | `search.ts`          | Bộ lọc nằm trên địa chỉ trang         |
+   | `product-detail.tsx` | Ngăn kéo xem chi tiết                 |
+   | `product-form.tsx`   | Form thêm và sửa                      |
+   | `import-dialog.tsx`  | Hộp nhập Excel (xóa nếu không cần)    |
+   | `products-page.tsx`  | Trang danh sách                       |
 
 5. **Đường dẫn.** Thêm route trong `src/app/router.tsx`, bọc bằng `guarded([...])` với quyền cần có.
 
@@ -50,15 +51,23 @@ Ví dụ thêm màn hình "Đơn hàng" (`orders`), chép từ màn hình mẫu 
 
 Khi chạy `npm run dev`, mục "Thư viện giao diện" (`/ui-kit`) trong menu cho xem các thành phần. Dùng lại trước khi viết mới:
 
-- `DataTable`, `SelectFilter`, `PeriodFilter`, `RowMenu`: danh sách
+- `DataTable`, `RowMenu`: danh sách. Không truyền `searchPlaceholder` thì không có ô tìm
+- `SelectFilter`, `TextFilter`, `PeriodFilter`, `CheckFilter`: bộ lọc. `FilterChip` cho bộ lọc đến từ một link, ví dụ nhật ký của một người
+- `RecordName`: ô tên có ảnh, bấm vào để xem chi tiết. `Picture`: ảnh có biểu tượng thay thế
+- `useSelection`, `deleteInBatches`: dòng đã chọn giữ nguyên khi sang trang, xóa theo từng nhóm
+- `usePanels`, `useOpenRecord`, `DetailSheet`, `Facts`: xem chi tiết bằng `?view=`. Mở được cả khi bản ghi không nằm trên trang đang xem, và tự đóng khi bản ghi không còn
 - `FormPage`, `FormSection`: form cả trang
 - `useUnsavedChangesGuard`: mọi form đều gọi, để hỏi lại khi rời đi mà chưa lưu. Lưu xong thì rời đi bằng `leave(...)`. Ngăn kéo phải mở bằng `?form=` trên địa chỉ
-- `FormSheet`, `Field`, `ImageField`, `FileDrop`: form. Lỗi từ máy chủ tự vào đúng ô, đóng form khi chưa lưu sẽ hỏi lại
+- `FormSheet`, `Field`, `ChoiceCards`, `ImageField`, `FileDrop`: form. Đóng form khi chưa lưu sẽ hỏi lại
+- `showServerErrors`: đưa lỗi `422` vào đúng ô. Tên trường của API khác tên trong form thì khai báo ở tham số cuối, ví dụ `{ image_id: 'image' }`
+- `checkImage`, `checkSheet`: kiểm tra file trước khi gửi. `useDownload`: tải file, lỗi hiện thành thông báo
 - `useConfirm`: hỏi trước khi làm việc không lấy lại được
 - `Can`, `useCan`: ẩn theo quyền
 - `StatTile`, `ChartCard`, `RankedBars`, `downloadCsv`: bảng điều khiển và báo cáo
-- `StatusBadge`, `PageHeader`, `EmptyState`
+- `StatusBadge`, `PageHeader`, `EmptyState`, `CopyButton`, `ExternalLink`
 
-Form gọi API phải khai báo `meta: { showsFieldErrors: true }` trong `useMutation`. Thiếu dòng này, lỗi `422` vừa hiện ở ô nhập vừa hiện thành thông báo.
+Khi form sửa một bản ghi, đọc lại bản ghi từ máy chủ trước khi mở (`useStoredProduct`), vì danh sách trên màn hình có thể đã cũ. Khi xóa bản ghi đang xem, đóng ngăn kéo trước khi tải lại danh sách, nếu không sẽ có thông báo "Không tìm thấy dữ liệu".
+
+Form gọi API phải khai báo `meta: { showsFieldErrors: true }` trong `useMutation`. Thiếu dòng này, lỗi `422` và `409` vừa hiện trong form vừa hiện thành thông báo. Lỗi không thuộc ô nào nằm ở `errors.root`: truyền vào `error` của `FormSheet`, `FormPage`, hoặc hiện bằng `FormError`.
 
 Thêm thành phần của shadcn/ui: `npx shadcn@latest add <tên>`.

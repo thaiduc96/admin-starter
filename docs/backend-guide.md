@@ -2,11 +2,13 @@
 
 Backend dùng ngôn ngữ nào cũng được, miễn trả lời đúng `contract/openapi.yaml`. File đó ghi từng endpoint, còn trang này ghi các quy tắc chung mà OpenAPI không diễn tả hết. API giả lập trong `src/mocks/handlers.ts` tuân theo cùng quy tắc, có thể đọc làm mẫu.
 
+Dùng Laravel thì đọc thêm [laravel.md](laravel.md).
+
 Phần lớn ngôn ngữ có công cụ sinh code từ OpenAPI: `oapi-codegen` (Go), `openapi-generator` (Rust, Ruby, PHP và nhiều ngôn ngữ khác).
 
 ## Địa chỉ và phiên đăng nhập
 
-- Mọi endpoint nằm dưới `/api/v1`, **cùng tên miền** với giao diện. Nhờ vậy không cần CORS.
+- Mọi endpoint nằm dưới `/api/v1`, **cùng tên miền** với giao diện. Nhờ vậy không cần CORS. Muốn đặt API dưới thư mục của ứng dụng, xem [deployment.md](deployment.md).
 - Đăng nhập xong, backend đặt cookie phiên `HttpOnly; Secure; SameSite=Lax`. Tên cookie tùy backend. Không trả token cho JavaScript.
 - Cấp mã phiên mới khi đăng nhập, hủy phiên phía máy chủ khi đăng xuất.
 - Khi tài khoản bị khóa hoặc bị xóa, các phiên đang mở của tài khoản đó phải hết hiệu lực.
@@ -50,7 +52,9 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 - `sort` là tên trường, thêm `-` ở đầu để giảm dần. Chỉ cho sắp theo danh sách trường đã định, trường lạ thì bỏ qua. **Không ghép giá trị này thẳng vào SQL.**
 - Thêm `id` làm tiêu chí sắp xếp cuối để các dòng không nhảy trang khi trùng giá trị.
 - `q` nên tìm được cả khi gõ không dấu (`quat` ra `Quạt`). Với PostgreSQL, dùng extension `unaccent`.
-- `created_from` và `created_to` tính cả hai đầu, theo giờ Việt Nam.
+- `created_from` và `created_to` tính cả hai đầu, theo giờ Việt Nam. Giao diện cũng hiện mọi thời điểm theo giờ Việt Nam, dù máy người dùng đặt múi giờ khác.
+- Bộ lọc bật/tắt như `out_of_stock` chỉ được gửi khi bật (`out_of_stock=true`).
+- `ids` (xóa nhiều, xuất các dòng đã chọn) nhận từ 1 đến 100 id. Danh sách rỗng trả `422`, không hiểu là "tất cả". Khi xóa nhiều hơn, giao diện tự chia thành nhiều lần gửi.
 
 ## Lỗi
 
@@ -99,17 +103,29 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 
 ## File, nhập và xuất
 
-- `POST /files` nhận file, trả `id` và `url`. Bản ghi giữ file bằng `image_id`, ảnh đại diện bằng `avatar_id`.
+- `POST /files` nhận file, trả `id` và `url`. Bản ghi giữ file bằng `image_id`, ảnh đại diện bằng `avatar_id`. Giao diện chỉ tải ảnh lên khi người dùng bấm Lưu.
 - Kiểm tra loại file theo nội dung, không theo đuôi file. Không nhận SVG, vì SVG chạy được mã.
 - Nên dọn các file đã tải lên mà không bản ghi nào dùng.
 - Nhập và xuất trả `202` kèm một `Transfer` ở trạng thái `queued`, rồi chạy trong hàng đợi. Giao diện tự hỏi lại tiến độ.
 - Dòng lỗi khi nhập không làm hỏng các dòng khác: đếm vào `failed` và ghi lý do vào `errors` (tối đa 100 dòng).
 - Khi xuất, ô bắt đầu bằng `=`, `+`, `-`, `@` phải được ghi dạng chữ, để Excel không chạy như công thức.
-- `/transfers/{id}/download` trả file với `Content-Disposition: attachment`.
+- `/transfers/{id}/download` trả file với `Content-Disposition: attachment`. Tên file có dấu ghi trong `filename*=UTF-8''...`. Giao diện tải file bằng `fetch`, nên khi từ chối hãy trả lỗi JSON như mọi endpoint khác.
+
+### Gửi file cùng biểu mẫu
+
+Hợp đồng mẫu tách hai bước: `POST /files`, rồi gửi `image_id`. Chọn cách này khi làm mới, vì bản ghi luôn là JSON và một ảnh dùng được ở nhiều nơi.
+
+Backend có sẵn thường nhận file ngay trong biểu mẫu của bản ghi. Khi đó khai báo `multipart/form-data` trong hợp đồng và gửi bằng `multipart(...)` của `src/api/client.ts`:
+
+```ts
+api.POST('/products/{id}', { params: { path: { id } }, ...multipart({ name, image: file }) })
+```
+
+Biểu mẫu chỉ chứa chữ và file, nên backend nhận: `true`/`false` thành `1`/`0`, `null` và danh sách rỗng thành chữ rỗng, danh sách thành `ten[]`. Trường không đổi thì không gửi.
 
 ## Nhật ký thao tác
 
-Ghi lại khi thêm, sửa, xóa, nhập, xuất và đăng nhập. `changes` chỉ gồm trường đã đổi. Không bao giờ ghi mật khẩu.
+Ghi lại khi thêm, sửa, xóa, nhập, xuất và đăng nhập. `changes` chỉ gồm trường đã đổi. Không bao giờ ghi mật khẩu. `GET /activity?user_id=` lọc theo người thực hiện.
 
 ## Kiểm tra backend
 
