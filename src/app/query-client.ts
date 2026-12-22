@@ -21,14 +21,14 @@ const isClientError = (error: Error) => error instanceof ApiError && error.statu
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError(error) {
-      if (isSignedOut(error)) endSession(queryClient)
+      if (isSignedOut(error)) void endSession(queryClient)
     },
   }),
   mutationCache: new MutationCache({
     onError(error, _variables, _onMutateResult, mutation) {
       if (isSignedOut(error)) {
         // The sign-in dialog says what happened.
-        endSession(queryClient)
+        void endSession(queryClient)
         return
       }
       if (mutation.meta?.showsOwnError) return

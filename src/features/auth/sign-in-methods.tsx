@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { api, ApiError, apiHref, unwrap } from '@/api/client'
-import { startSession } from '@/app/session'
+import { setAccount } from '@/app/session'
 import { Field } from '@/components/form/field'
 import { FormError } from '@/components/form/form-error'
 import { PasswordInput } from '@/components/form/password-input'
@@ -44,7 +44,7 @@ function PasswordForm({ email }: { email: string }) {
     meta: { showsOwnError: true },
     mutationFn: (body: z.infer<typeof schema>) => unwrap(api.POST('/auth/login', { body })),
     // The page around this form then sees the account and goes on by itself.
-    onSuccess: ({ data }) => startSession(queryClient, data),
+    onSuccess: ({ data }) => setAccount(queryClient, data),
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'validation_failed')
         showServerErrors(error, form.setError, ['email', 'password'])

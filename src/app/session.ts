@@ -29,9 +29,10 @@ function welcome(client: QueryClient, me: Me) {
 export const meQuery = queryOptions({
   queryKey: ME_KEY,
   staleTime: 60_000,
-  queryFn: async ({ client }): Promise<SignedIn | null> => {
+  queryFn: async ({ client, signal }): Promise<SignedIn | null> => {
     try {
-      const me = (await unwrap(api.GET('/auth/me'))).data
+      // Without the signal, an answer nobody waits for any more would still reach `welcome`.
+      const me = (await unwrap(api.GET('/auth/me', { signal }))).data
       // Another tab may have signed in, even as somebody else.
       welcome(client, me)
       return me
@@ -44,24 +45,31 @@ export const meQuery = queryOptions({
 })
 
 /** A question still under way was asked before this, so its late answer must not win. */
-function setAccount(client: QueryClient, me: Me | null) {
+function replaceAccount(client: QueryClient, me: Me | null) {
   void client.cancelQueries({ queryKey: ME_KEY })
   client.setQueryData<SignedIn | null>(ME_KEY, me)
 }
 
-/** After signing in on this page. */
-export function startSession(client: QueryClient, me: Me) {
+/** The account as the server has just sent it, after signing in on this page or after a change to it. */
+export function setAccount(client: QueryClient, me: Me) {
   welcome(client, me)
-  setAccount(client, me)
+  replaceAccount(client, me)
 }
 
-/** For any request the server refused as a guest's. However many there are, they make one dialog. */
-export function endSession(client: QueryClient) {
-  client.setQueryData<SignedIn | null>(ME_KEY, (me) => me && ended(me))
+/**
+ * For any request the server refused as a guest's. It may have been sent before the last sign-in, so the
+ * server says who is signed in now. While it cannot, the refusal counts.
+ */
+export async function endSession(client: QueryClient) {
+  try {
+    await client.refetchQueries({ queryKey: ME_KEY }, { throwOnError: true })
+  } catch {
+    client.setQueryData<SignedIn | null>(ME_KEY, (me) => me && ended(me))
+  }
 }
 
 /** Lets go of the account: the layout then leaves for the login page. */
 export function forgetAccount(client: QueryClient) {
   client.removeQueries(PAGE_DATA)
-  setAccount(client, null)
+  replaceAccount(client, null)
 }

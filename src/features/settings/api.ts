@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { uploadImage } from '@/api/upload'
-import { ME_KEY } from '@/app/session'
+import { setAccount } from '@/app/session'
 
 interface ProfileChange {
   name?: string
@@ -17,7 +17,7 @@ export function useUpdateMe({ isForm = false } = {}) {
   return useMutation({
     meta: { showsFieldErrors: isForm },
     mutationFn: updateMe,
-    onSuccess: ({ data }) => queryClient.setQueryData(ME_KEY, data),
+    onSuccess: ({ data }) => setAccount(queryClient, data),
   })
 }
 
@@ -27,6 +27,6 @@ export function useChangeAvatar() {
   return useMutation({
     mutationFn: async (picture: File | null) =>
       updateMe({ avatar_id: picture && (await uploadImage(picture)).id }),
-    onSuccess: ({ data }) => queryClient.setQueryData(ME_KEY, data),
+    onSuccess: ({ data }) => setAccount(queryClient, data),
   })
 }

@@ -105,11 +105,11 @@ describe('a session that ends while the app is open', () => {
 
   const comeBack = () => act(() => void window.dispatchEvent(new Event('focus')))
 
-  /** The next question who is signed in gets this answer, but only once the returned function is called. */
-  function holdNextMe(response: Response) {
+  /** The next such request gets this answer, but only once the returned function is called. */
+  function holdNext(method: 'get' | 'post', path: string, response: Response) {
     let release = () => {}
     const released = new Promise<void>((resolve) => (release = resolve))
-    server.use(http.get('*/api/v1/auth/me', () => released.then(() => response), { once: true }))
+    server.use(http[method](`*/api/v1${path}`, () => released.then(() => response), { once: true }))
     return () =>
       act(async () => {
         release()
@@ -117,28 +117,41 @@ describe('a session that ends while the app is open', () => {
       })
   }
 
-  /** A new product half typed in, and a save that the server refuses because the session is over. */
-  async function saveTooLate() {
+  const refusal = () =>
+    HttpResponse.json({ error: { code: 'unauthenticated', message: 'Hết phiên.' } }, { status: 401 })
+  const adminAccount = () => HttpResponse.json({ data: toMe(db.users.find(({ id }) => id === ADMIN)!) })
+
+  async function typeNewProduct() {
     const app = openApp('/products?form=new')
     const form = await panel()
     await app.user.type(form.getByLabelText(/Tên sản phẩm/), 'Đèn gõ dở')
     await app.user.type(form.getByLabelText(/Mã SKU/), 'DO-1')
     await app.user.type(form.getByLabelText(/Giá bán/), '1000')
+    return { ...app, form, save: () => app.user.click(form.getByRole('button', { name: 'Lưu' })) }
+  }
+
+  /** A new product half typed in, and a save that the server refuses because the session is over. */
+  async function saveTooLate() {
+    const app = await typeNewProduct()
     db.sessionUserId = null
-    await app.user.click(form.getByRole('button', { name: 'Lưu' }))
+    await app.save()
     await signInDialog()
-    return { ...app, form }
+    return app
+  }
+
+  async function signInAgain(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await (await signInDialog()).findByLabelText('Mật khẩu'), 'password{Enter}')
+    await waitFor(() => expect(screen.queryByRole('dialog', SESSION_ENDED)).not.toBeInTheDocument())
   }
 
   it('keeps what was typed until the same account has signed in again', async () => {
-    const { user, form } = await saveTooLate()
+    const { user, form, save } = await saveTooLate()
     // The dialog says it all; a message beside it would say it twice.
     expect(document.querySelector('[data-sonner-toast]')).toBeNull()
     await user.keyboard('{Escape}')
-    await user.type(await (await signInDialog()).findByLabelText('Mật khẩu'), 'password{Enter}')
-    await waitFor(() => expect(screen.queryByRole('dialog', SESSION_ENDED)).not.toBeInTheDocument())
+    await signInAgain(user)
     expect(form.getByLabelText(/Tên sản phẩm/)).toHaveValue('Đèn gõ dở')
-    await user.click(form.getByRole('button', { name: 'Lưu' }))
+    await save()
     await waitFor(() => expect(db.products[0]?.sku).toBe('DO-1'))
   })
 
@@ -153,20 +166,79 @@ describe('a session that ends while the app is open', () => {
 
   it('is not ended again by an answer from before the sign-in', async () => {
     const { user } = await saveTooLate()
-    const arrive = holdNextMe(
-      HttpResponse.json({ error: { code: 'unauthenticated', message: '' } }, { status: 401 }),
-    )
+    const arrive = holdNext('get', '/auth/me', refusal())
     comeBack()
-    await user.type(await (await signInDialog()).findByLabelText('Mật khẩu'), 'password{Enter}')
-    await waitFor(() => expect(screen.queryByRole('dialog', SESSION_ENDED)).not.toBeInTheDocument())
+    await signInAgain(user)
     await arrive()
     expect(screen.queryByRole('dialog', SESSION_ENDED)).not.toBeInTheDocument()
+  })
+
+  it('is not ended again by a save that was sent before the sign-in', async () => {
+    const { user, form, save } = await typeNewProduct()
+    const arrive = holdNext('post', '/products', refusal())
+    db.sessionUserId = null
+    await save()
+    comeBack()
+    await signInAgain(user)
+    await arrive()
+    expect(screen.queryByRole('dialog', SESSION_ENDED)).not.toBeInTheDocument()
+    await save()
+    await waitFor(() => expect(db.products[0]?.sku).toBe('DO-1'))
+    expect(form.getByLabelText(/Tên sản phẩm/)).toHaveValue('Đèn gõ dở')
+  })
+
+  it('is over when the server refuses, also if it cannot say who is signed in', async () => {
+    server.use(http.get('*/api/v1/auth/me', () => new HttpResponse(null, { status: 503 })))
+    queryClient.setQueryData(['me'], toMe(db.users.find(({ id }) => id === ADMIN)!))
+    await saveTooLate()
+  })
+
+  it('has the cursor in the password every time, never in the readable e-mail', async () => {
+    const { user } = await saveTooLate()
+    const password = () => screen.getByLabelText('Mật khẩu')
+    await signInDialog()
+    await waitFor(() => expect(password()).toHaveFocus())
+    await signInAgain(user)
+    // From now on the ways to sign in are known, so the fields are there as soon as the dialog is.
+    db.sessionUserId = null
+    comeBack()
+    await signInDialog()
+    expect(password()).toHaveFocus()
+  })
+
+  it('leaves the pages of the next account alone when an answer about the last one arrives', async () => {
+    const { user } = await saveTooLate()
+    const arrive = holdNext('get', '/auth/me', adminAccount())
+    comeBack()
+    const email = await (await signInDialog()).findByLabelText('Email')
+    await user.clear(email)
+    await user.type(email, 'viewer@example.test')
+    await user.type(screen.getByLabelText('Mật khẩu'), 'password{Enter}')
+    await screen.findByRole('heading', { name: 'Xin chào, Người chỉ xem' })
+    const pages = () => queryClient.getQueryCache().findAll({ queryKey: ['dashboard'] })
+    await waitFor(() => expect(pages()).toHaveLength(1))
+    const [shown] = pages()
+    await arrive()
+    expect(pages()[0]).toBe(shown)
+  })
+
+  it('keeps a new name when an answer from before the save arrives', async () => {
+    const { user } = openApp('/settings')
+    const name = await screen.findByRole('textbox', { name: /Họ tên/ })
+    const arrive = holdNext('get', '/auth/me', adminAccount())
+    comeBack()
+    await user.clear(name)
+    await user.type(name, 'Tên Mới')
+    await user.click(screen.getByRole('button', { name: 'Lưu' }))
+    expect(await screen.findByRole('button', { name: 'Tên Mới' })).toBeVisible()
+    await arrive()
+    expect(screen.getByRole('button', { name: 'Tên Mới' })).toBeVisible()
   })
 
   it('stays signed out when an answer from before the sign-out arrives', async () => {
     const { user, router } = openApp('/products')
     await screen.findByText('LI-1000')
-    const arrive = holdNextMe(HttpResponse.json({ data: toMe(db.users.find(({ id }) => id === ADMIN)!) }))
+    const arrive = holdNext('get', '/auth/me', adminAccount())
     comeBack()
     await user.click(screen.getByRole('button', { name: 'Quản trị viên' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Đăng xuất' }))
