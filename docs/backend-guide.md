@@ -23,7 +23,7 @@ Giao diện gửi header `X-Requested-With: XMLHttpRequest` trong mọi request.
 
 1. Trình duyệt mở `GET /auth/microsoft/redirect?return_to=/products`.
 2. Backend chạy luồng OAuth (có `state` và PKCE), kiểm tra tài khoản có trong hệ thống, rồi đặt cookie phiên.
-3. Backend đưa trình duyệt về `return_to`. Chỉ nhận đường dẫn nội bộ: bắt đầu bằng một dấu `/`, ký tự tiếp theo không phải `/` hay `\`.
+3. Backend đưa trình duyệt về `return_to`. Chỉ nhận đường dẫn nội bộ: bắt đầu bằng đúng một dấu `/`, không chứa `\`, `..` (cả dạng `%2e%2e`) hay ký tự điều khiển.
 4. Nếu từ chối, đưa về `/login?error=<mã>`.
 
 `return_to` không chứa thư mục gốc của ứng dụng. Nếu giao diện chạy dưới `/quan-tri/`, backend tự thêm phần đó vào trước.

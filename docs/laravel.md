@@ -65,56 +65,105 @@ public function __invoke(): Response
 }
 ```
 
-Đăng ký file route này **trước** `routes/web.php` nếu trang công khai có route bắt mọi địa chỉ, ví dụ `/{slug}`.
+Nạp `routes/admin-ui.php` trong `app/Providers/AppServiceProvider.php`:
+
+```php
+public function boot(): void
+{
+    $this->loadRoutesFrom(base_path('routes/admin-ui.php'));
+}
+```
+
+Cách này đăng ký file **trước** `routes/web.php`, nên một route bắt mọi địa chỉ ở trang công khai (ví dụ `/{slug}`) không chặn mất trang quản trị, và file không bị gắn nhóm middleware nào. Đừng dùng `withRouting()` trong `bootstrap/app.php`: `then:` chạy sau `web.php`, còn thêm file vào `web:` thì kèm luôn nhóm `web`.
+
+Route công khai đó không được nhận địa chỉ bắt đầu bằng `admin-app/`: một file đã mất trong `admin-app/assets/` phải trả `404`, để tab đang mở biết là đã có bản mới.
 
 ## Route của API
 
 Không dùng nhóm middleware `web`: nó kiểm tra token CSRF, còn giao diện dùng header `X-Requested-With`. Không dùng nhóm `api`: nó không có phiên. Khai báo đúng những gì cần:
 
 ```php
+// Kiểm tra quyền trước, rồi mới tìm bản ghi.
+$can = fn (string $ability): array => [RequireAbility::class.':'.$ability, SubstituteBindings::class];
+
 Route::prefix('quan-tri/api/v1')->middleware([
     SetApiLocale::class,                  // Accept-Language: vi hoặc en
     EncryptCookies::class,
     AddQueuedCookiesToResponse::class,
     StartSession::class,
     RequireAjaxHeader::class,             // 403 khi ghi mà thiếu header
-])->group(function () {
+])->group(function () use ($can): void {
     Route::post('auth/login', [AuthController::class, 'login']);
 
-    Route::middleware(Authenticate::class)->group(function () {
-        Route::get('products', [ProductController::class, 'index'])->middleware('can:products.view');
+    Route::middleware(Authenticate::class)->group(function () use ($can): void {
+        Route::get('products', [ProductController::class, 'index'])->middleware($can('products.view'));
+        Route::get('products/{product}', [ProductController::class, 'show'])
+            ->middleware($can('products.view'))
+            ->where('product', '[0-9]{1,18}');
         // ...
     });
+
+    Route::any('{path?}', fn () => abort(404))->where('path', '.*');   // địa chỉ lạ: 404 dạng JSON
 });
 ```
 
-- Kiểm tra quyền **trước** `SubstituteBindings`. Ngược lại, người không có quyền sẽ phân biệt được bản ghi nào tồn tại qua `404` và `403`.
-- Giới hạn `{id}` bằng `->where()` trong nhóm này. Đừng dùng `Route::pattern()`: nó áp dụng cho cả ứng dụng.
+`EncryptCookies`, `AddQueuedCookiesToResponse`, `StartSession`, `SubstituteBindings` và `Authenticate` là của Laravel. Ba middleware còn lại là của dự án, trong đó:
+
+```php
+final class RequireAbility
+{
+    public function handle(Request $request, Closure $next, string $ability): Response
+    {
+        Gate::authorize($ability);
+
+        return $next($request);
+    }
+}
+```
+
+```php
+final class RequireAjaxHeader
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        abort_if(! $request->isMethodSafe() && ! $request->ajax(), 403);
+
+        return $next($request);
+    }
+}
+```
+
+- Đừng dùng `can:` có sẵn. Laravel luôn chạy `SubstituteBindings` trước `can:`, dù khai báo theo thứ tự nào. Khi đó người không có quyền nhận `404` cho bản ghi không có và `403` cho bản ghi có thật, nên dò ra được bản ghi nào tồn tại.
+- Thiếu `SubstituteBindings` thì controller nhận một model rỗng, không báo lỗi.
+- Giới hạn id bằng `->where()` như trên. Đừng dùng `Route::pattern()`: nó áp dụng cho cả ứng dụng.
 - Gọi `$request->session()->regenerate()` sau khi đăng nhập, `invalidate()` khi đăng xuất.
 - Viết một test duyệt mọi route của API và báo lỗi khi route nào chưa khai báo quyền.
 
 ## Lỗi
 
-Mọi lỗi của API phải có chung một dạng, kể cả lỗi xảy ra trước khi vào controller:
+Mọi lỗi của API phải có chung một dạng, kể cả lỗi xảy ra trước khi vào controller. Trong `withExceptions()` ở `bootstrap/app.php`:
 
 ```php
-$exceptions->render(fn (Throwable $e, Request $request) => $request->is('quan-tri/api/*')
+$exceptions->render(fn (Throwable $e, Request $request) => $request->is('quan-tri/api/*') && ! $e instanceof HttpResponseException
     ? ApiError::render($e)
     : null);
 ```
 
-| Exception của Laravel                             | HTTP | `code`              |
-| ------------------------------------------------- | ---- | ------------------- |
-| `ValidationException`                             | 422  | `validation_failed` |
-| `AuthenticationException`                         | 401  | `unauthenticated`   |
-| `AuthorizationException`                          | 403  | `forbidden`         |
-| `ModelNotFoundException`, `NotFoundHttpException` | 404  | `not_found`         |
-| `UniqueConstraintViolationException`              | 409  | `conflict`          |
-| `ThrottleRequestsException`                       | 429  | `too_many_requests` |
-| `PostTooLargeException`                           | 422  | `validation_failed` |
-| Còn lại                                           | 500  | `server_error`      |
+Trong `withMiddleware()` ở cùng file, thêm `$middleware->redirectGuestsTo('/quan-tri/login')`. Thiếu dòng này, request không có header `Accept: application/json` của người chưa đăng nhập bị lỗi 500 thay vì `401`, vì Laravel tìm một route tên `login`.
 
-Dòng `UniqueConstraintViolationException` cần có: hai người lưu cùng lúc đều qua được luật `unique`, rồi chỉ mục của cơ sở dữ liệu mới chặn người thứ hai.
+Laravel đổi một số exception trước khi gọi hàm này: `AuthorizationException` thành `AccessDeniedHttpException`, `ModelNotFoundException` thành `NotFoundHttpException`. `ApiError` phải kiểm tra tên sau khi đổi, theo thứ tự trong bảng. `HttpResponseException` đã mang sẵn câu trả lời, để Laravel tự trả.
+
+| Exception                                         | HTTP              | `code`                                                         |
+| ------------------------------------------------- | ----------------- | -------------------------------------------------------------- |
+| `ValidationException`                             | 422               | `validation_failed`                                            |
+| `PostTooLargeException`                           | 422               | `validation_failed`                                            |
+| `AuthenticationException`                         | 401               | `unauthenticated`                                              |
+| `AccessDeniedHttpException`                       | 403               | `forbidden`                                                    |
+| `NotFoundHttpException`                           | 404               | `not_found`                                                    |
+| `UniqueConstraintViolationException`              | 409               | `conflict`                                                     |
+| `ThrottleRequestsException`                       | 429               | `too_many_requests`                                            |
+| `HttpExceptionInterface` khác, ví dụ `abort(409)` | `getStatusCode()` | Theo HTTP như trên, 405 là `not_found`, còn lại `server_error` |
+| Còn lại                                           | 500               | `server_error`                                                 |
 
 ## Những chỗ dễ sai
 
@@ -130,15 +179,23 @@ Dòng `UniqueConstraintViolationException` cần có: hai người lưu cùng l�
 - **Thay file.** Lưu file mới, lưu bản ghi, rồi mới xóa file cũ. Khi ghi lên S3 thất bại, Laravel trả `false` chứ không báo lỗi, nên phải kiểm tra kết quả của `putFile`.
 - **Xuất Excel.** Ô bắt đầu bằng `=` phải ghi dạng chữ (`DataType::TYPE_STRING`).
 - **Quyền sửa tài khoản.** Không cho ai cấp quyền mà chính họ không có, hoặc sửa tài khoản có nhiều quyền hơn họ. Thiếu hai điều này, quyền "sửa người dùng" đồng nghĩa với toàn quyền.
+- **Quyền sửa vai trò.** Cũng không cho ai **gỡ** khỏi vai trò một quyền mà chính họ không có. Nếu không, họ làm yếu vai trò của một tài khoản mạnh hơn, đặt lại mật khẩu của tài khoản đó, rồi chiếm được nó khi vai trò được sửa lại.
+- **Luật `unique` không đủ.** Hai lần lưu cùng lúc đều qua được luật này. Thêm chỉ mục unique trong cơ sở dữ liệu (lỗi khi đó thành `409` theo bảng trên), hoặc khóa bằng `Cache::lock` rồi kiểm tra lại.
+- **Ngày trong bộ lọc.** Giới hạn khoảng, ví dụ từ năm 1900 đến 3000. Năm 0001 đổi sang UTC làm PostgreSQL báo lỗi, thành lỗi 500.
+- **`return_to` sau khi đăng nhập.** Từ chối `//`, dấu `\`, `..` (cả dạng `%2e%2e`) và ký tự điều khiển.
 
 ## Chạy khi phát triển
 
 ```bash
-PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8000 -t public server.php   # hoặc php artisan serve
+PHP_CLI_SERVER_WORKERS=4 php artisan serve --no-reload
 cd admin-ui && npm run dev
 ```
 
-`php -S` không đưa biến môi trường vào `$_ENV` và `$_SERVER`, nên Laravel không thấy những biến đọc từ đó, như `LARAVEL_STORAGE_PATH`. Nếu cần, chạy `php -d variables_order=EGPCS -S ...`.
+`--no-reload` cần cho cả hai việc: chạy nhiều tiến trình cùng lúc, và nhận biến môi trường đặt trên dòng lệnh (`DB_DATABASE=... php artisan serve --no-reload`). Riêng những biến Laravel đọc từ `$_ENV`, như `LARAVEL_STORAGE_PATH`, thì phải chạy máy chủ của PHP trực tiếp:
+
+```bash
+cd public && php -d variables_order=EGPCS -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
+```
 
 Trong `admin-ui/.env.development.local`: `VITE_API_MOCK=false` và `API_PROXY_TARGET=http://127.0.0.1:8000`.
 
@@ -148,13 +205,17 @@ Chạy bộ test hợp đồng với chính ứng dụng Laravel, trên một c�
 
 ```yaml
 - run: |
+    cp .env.example .env && php artisan key:generate
     touch "$DB_DATABASE"
     php artisan migrate --force && php artisan db:seed --class=AdminPreviewSeeder
-    PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8000 -t public server.php > server.log 2>&1 &
+    PHP_CLI_SERVER_WORKERS=4 php artisan serve --no-reload > server.log 2>&1 &
     curl --silent --fail --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/up
     cd admin-ui && npm run test:contract
   env:
     API_URL: http://127.0.0.1:8000/quan-tri/api/v1
+    DB_CONNECTION: sqlite
+    DB_DATABASE: ${{ runner.temp }}/contract.sqlite
+    QUEUE_CONNECTION: sync # bộ test chờ một lần xuất file chạy xong
 ```
 
 Seeder dữ liệu mẫu phải từ chối chạy khi cơ sở dữ liệu đã có dữ liệu.
