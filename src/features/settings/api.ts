@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { uploadImage } from '@/api/upload'
-import { ME_KEY } from '@/app/auth-keys'
+import { ME_KEY } from '@/app/session'
 
 interface ProfileChange {
   name?: string

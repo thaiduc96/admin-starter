@@ -1,7 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ApiError, isRefusal, reasonOf } from '@/api/client'
-import { ME_KEY } from './auth-keys'
+import { ApiError, isRefusal, isSignedOut, reasonOf } from '@/api/client'
+import { endSession } from './session'
 
 const MAX_RETRIES = 2
 
@@ -18,16 +18,19 @@ declare module '@tanstack/react-query' {
 
 const isClientError = (error: Error) => error instanceof ApiError && error.status >= 400 && error.status < 500
 
-/** The session ended: forget the account, and the layout sends the user to the login page. */
-function endSessionOn(error: Error) {
-  if (error instanceof ApiError && error.status === 401) queryClient.setQueryData(ME_KEY, null)
-}
-
 export const queryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: endSessionOn }),
+  queryCache: new QueryCache({
+    onError(error) {
+      if (isSignedOut(error)) endSession(queryClient)
+    },
+  }),
   mutationCache: new MutationCache({
     onError(error, _variables, _onMutateResult, mutation) {
-      endSessionOn(error)
+      if (isSignedOut(error)) {
+        // The sign-in dialog says what happened.
+        endSession(queryClient)
+        return
+      }
       if (mutation.meta?.showsOwnError) return
       if (isRefusal(error) && mutation.meta?.showsFieldErrors) return
       toast.error(reasonOf(error))

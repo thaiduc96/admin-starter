@@ -23,9 +23,10 @@ import { roleSearchSchema } from '@/features/roles/search'
 import { settingsSearchSchema } from '@/features/settings/search'
 import { transferSearchSchema } from '@/features/transfers/search'
 import { userSearchSchema } from '@/features/users/search'
-import { isAllowed, meQuery, useMe } from './auth'
+import { isAllowed, useMe } from './auth'
 import { config } from './config'
 import { queryClient } from './query-client'
+import { meQuery } from './session'
 
 /** Only a path of this app: `//evil.example` and `/\evil.example` are other sites to a browser. */
 const localPath = z.string().regex(/^\/(?![/\\])/)

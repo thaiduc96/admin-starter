@@ -1,9 +1,10 @@
 import { createMemoryHistory } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { App } from '@/app/app'
+import { queryClient } from '@/app/query-client'
 import { createAppRouter } from '@/app/router'
 import { db } from '@/mocks/db'
 import { server } from '@/mocks/server'
@@ -81,12 +82,60 @@ describe('signing in', () => {
     expect(screen.queryByLabelText('Mật khẩu')).not.toBeInTheDocument()
   })
 
-  it('goes back to the login page when the session has ended', async () => {
-    const { user } = openApp('/products')
+  it('forgets the last page after signing out', async () => {
+    const { user, router } = openApp('/products')
     await screen.findByText('LI-1000')
-    db.sessionUserId = null
-    await user.click(screen.getByRole('button', { name: 'Trang sau' }))
+    await user.click(screen.getByRole('button', { name: 'Quản trị viên' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Đăng xuất' }))
     expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeVisible()
+    expect(router.state.location.href).toBe('/login')
+    expect(cachedAreas()).not.toContain('products')
+  })
+})
+
+const cachedAreas = () =>
+  queryClient
+    .getQueryCache()
+    .findAll()
+    .map(({ queryKey }) => queryKey[0])
+
+describe('a session that ends while the app is open', () => {
+  const SESSION_ENDED = { name: 'Phiên đăng nhập đã hết' }
+  const signInDialog = async () => within(await screen.findByRole('dialog', SESSION_ENDED))
+
+  /** A new product half typed in, and a save that the server refuses because the session is over. */
+  async function saveTooLate() {
+    const app = openApp('/products?form=new')
+    const form = await panel()
+    await app.user.type(form.getByLabelText(/Tên sản phẩm/), 'Đèn gõ dở')
+    await app.user.type(form.getByLabelText(/Mã SKU/), 'DO-1')
+    await app.user.type(form.getByLabelText(/Giá bán/), '1000')
+    db.sessionUserId = null
+    await app.user.click(form.getByRole('button', { name: 'Lưu' }))
+    await signInDialog()
+    return { ...app, form }
+  }
+
+  it('keeps what was typed until the same account has signed in again', async () => {
+    const { user, form } = await saveTooLate()
+    // The dialog says it all; a message beside it would say it twice.
+    expect(document.querySelector('[data-sonner-toast]')).toBeNull()
+    await user.keyboard('{Escape}')
+    await user.type(await (await signInDialog()).findByLabelText('Mật khẩu'), 'password{Enter}')
+    await waitFor(() => expect(screen.queryByRole('dialog', SESSION_ENDED)).not.toBeInTheDocument())
+    expect(form.getByLabelText(/Tên sản phẩm/)).toHaveValue('Đèn gõ dở')
+    await user.click(form.getByRole('button', { name: 'Lưu' }))
+    await waitFor(() => expect(db.products[0]?.sku).toBe('DO-1'))
+  })
+
+  it('starts over when somebody else has signed in, also in another tab', async () => {
+    const { router } = await saveTooLate()
+    db.sessionUserId = VIEWER
+    act(() => void window.dispatchEvent(new Event('focus')))
+    expect(await screen.findByRole('heading', { name: 'Xin chào, Người chỉ xem' })).toBeVisible()
+    expect(router.state.location.href).toBe('/')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(cachedAreas()).not.toContain('products')
   })
 })
 
@@ -167,6 +216,16 @@ describe('products', () => {
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Xóa' }))
     await waitFor(() => expect(screen.queryByText('LI-1000')).not.toBeInTheDocument())
     expect(db.products).toHaveLength(126)
+  })
+
+  it('says so when the selected rows had been deleted already', async () => {
+    const { user } = openApp('/products')
+    await screen.findByText('LI-1000')
+    await user.click(screen.getAllByRole('checkbox', { name: 'Chọn dòng' })[0]!)
+    db.products.shift()
+    await user.click(screen.getByRole('button', { name: 'Xóa' }))
+    await answer(user, 'Xóa')
+    expect(await screen.findByText('Mục bạn chọn đã bị xóa từ trước.')).toBeVisible()
   })
 
   it('exports only the selected rows', async () => {
@@ -250,6 +309,26 @@ describe('products', () => {
   })
 })
 
+describe('an edit of a record that changed after its form was opened', () => {
+  it.each([
+    ['product', '/products?form=1', /Tên sản phẩm/, () => db.products[0]!],
+    ['user', '/users/3', /Họ tên/, () => db.users.find(({ id }) => id === '3')!],
+    ['role', '/roles?form=3', /Tên vai trò/, () => db.roles.find(({ id }) => id === '3')!],
+  ])('is refused for a %s, and the form keeps what was typed', async (_kind, path, label, record) => {
+    const { user } = openApp(path)
+    const name = await screen.findByRole('textbox', { name: label })
+    await user.clear(name)
+    await user.type(name, 'Của tôi')
+    Object.assign(record(), { name: 'Của người khác', updated_at: '2030-01-01T00:00:00Z' })
+    // What signing in again does: it must not pass off the new version as the one the user saw.
+    await act(() => queryClient.invalidateQueries())
+    await user.click(screen.getByRole('button', { name: 'Lưu' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Có người vừa thay đổi/)
+    expect(name).toHaveValue('Của tôi')
+    expect(record().name).toBe('Của người khác')
+  })
+})
+
 describe('a rule that refuses a form', () => {
   const refuse = (method: 'put' | 'patch', path: string) =>
     server.use(
@@ -318,6 +397,24 @@ describe('roles', () => {
     expect(await permission('Người dùng: Xem')).toBeChecked()
     await user.click(await permission('Người dùng: Xem'))
     expect(await permission('Người dùng: Quản lý')).not.toBeChecked()
+  })
+})
+
+describe('quick search', () => {
+  it('gives the focus back, also after the form it opened', async () => {
+    const { user } = openApp('/products')
+    const opener = await screen.findByRole('button', { name: 'Thêm sản phẩm' })
+    opener.focus()
+    await user.keyboard('{Control>}k{/Control}')
+    await screen.findByRole('dialog', { name: 'Tìm nhanh' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(opener).toHaveFocus())
+
+    await user.keyboard('{Control>}k{/Control}')
+    await user.click(await screen.findByRole('option', { name: 'Thêm sản phẩm' }))
+    await screen.findByRole('dialog', { name: 'Thêm sản phẩm' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(opener).toHaveFocus())
   })
 })
 

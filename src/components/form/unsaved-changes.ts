@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useConfirm } from '@/components/confirm'
 
 /** The question every form asks before it throws away what was typed. */
-export function useDiscardQuestion() {
+function useDiscardQuestion() {
   const { t } = useTranslation()
   const confirm = useConfirm()
   return useCallback(
@@ -22,7 +22,10 @@ export function useDiscardQuestion() {
 const unsavedForms = new Set<string>()
 
 /** For what throws away the whole page without a navigation, such as signing out. */
-export const hasUnsavedInput = () => unsavedForms.size > 0
+export function useMayDiscardPage() {
+  const mayDiscard = useDiscardQuestion()
+  return async () => unsavedForms.size === 0 || (await mayDiscard())
+}
 
 /** The parts of the address that say which form is on screen, next to its path. */
 const FORM_KEYS = ['form', 'tab'] as const

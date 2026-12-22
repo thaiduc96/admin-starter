@@ -1,24 +1,10 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createContext, use, type ReactNode } from 'react'
-import { api, ApiError, unwrap } from '@/api/client'
+import { api, isSignedOut } from '@/api/client'
 import type { Me, Permission } from '@/api/types'
-import { ME_KEY } from './auth-keys'
+import { forgetAccount } from './session'
 
-/** The signed-in account, or null for a guest. */
-export const meQuery = queryOptions({
-  queryKey: ME_KEY,
-  staleTime: 60_000,
-  queryFn: async (): Promise<Me | null> => {
-    try {
-      return (await unwrap(api.GET('/auth/me'))).data
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return null
-      throw error
-    }
-  },
-})
-
-/** Given by the layout, so a page never renders without an account, not even while the session ends. */
+/** Given by the layout, so a page never renders without an account, not even after the session has ended. */
 export const MeContext = createContext<Me | null>(null)
 
 export function useMe(): Me {
@@ -42,11 +28,14 @@ export function Can({ permission, children }: { permission: Permission; children
 export function useLogout() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => api.POST('/auth/logout'),
-    onSuccess: () => {
-      // Nothing of this account may show up for the next one.
-      queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== ME_KEY[0] })
-      queryClient.setQueryData(ME_KEY, null)
+    mutationFn: async () => {
+      try {
+        await api.POST('/auth/logout')
+      } catch (error) {
+        // The session had ended already, which is what the user asked for.
+        if (!isSignedOut(error)) throw error
+      }
     },
+    onSuccess: () => forgetAccount(queryClient),
   })
 }
