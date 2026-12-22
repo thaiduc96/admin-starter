@@ -128,6 +128,19 @@ describe('a session that ends while the app is open', () => {
     await waitFor(() => expect(db.products[0]?.sku).toBe('DO-1'))
   })
 
+  it('can still change the account when it ended over an open question', async () => {
+    const { user, router } = openApp('/products?form=new')
+    await user.type((await panel()).getByLabelText(/Tên sản phẩm/), 'Đèn gõ dở')
+    await user.keyboard('{Escape}')
+    await screen.findByRole('alertdialog')
+    db.sessionUserId = null
+    await act(() => queryClient.refetchQueries({ queryKey: ['me'] }))
+    await user.click((await signInDialog()).getByRole('button', { name: 'Đăng nhập bằng tài khoản khác' }))
+    await answer(user, 'Bỏ thay đổi')
+    expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeVisible()
+    expect(router.state.location.href).toBe('/login')
+  })
+
   it('starts over when somebody else has signed in, also in another tab', async () => {
     const { router } = await saveTooLate()
     db.sessionUserId = VIEWER
