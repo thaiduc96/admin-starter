@@ -13,7 +13,9 @@ export function App({ router }: { router: AppRouter }) {
         <ConfirmProvider>
           <RouterProvider router={router} />
         </ConfirmProvider>
-        <Toaster position="top-right" />
+        {/* An open drawer switches the pointer off for the rest of the page; a toast must stay clickable.
+            In the middle of a wide screen, it does not cover the drawer's close button. */}
+        <Toaster position="top-center" toastOptions={{ style: { pointerEvents: 'auto' } }} />
       </QueryClientProvider>
     </ThemeProvider>
   )
