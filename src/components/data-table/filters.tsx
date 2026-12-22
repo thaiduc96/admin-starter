@@ -30,19 +30,28 @@ export function TextFilter({
   className?: string
 }) {
   const [text, setText] = useState(value)
+  const wanted = text.trim()
   const [applied, setApplied] = useState(value)
+  /** What this field asked for and has not come back yet. */
+  const [sent, setSent] = useState<readonly string[]>([])
 
-  // Changed from outside: "clear filters", or the browser's back button.
   if (value !== applied) {
     setApplied(value)
-    if (value !== text.trim()) setText(value)
+    const arrived = sent.indexOf(value)
+    setSent(arrived < 0 || value === wanted ? [] : sent.slice(arrived + 1))
+    // Not its own doing: "clear filters", a link, or the browser's back button. What it sent itself may come
+    // back late, on a slow machine even two at a time, and must not undo what was typed since.
+    if (arrived < 0) setText(value)
   }
 
   useEffect(() => {
-    if (text.trim() === value) return
-    const timer = setTimeout(() => onChange(text.trim() || undefined), TYPING_PAUSE_MS)
+    if (wanted === value) return
+    const timer = setTimeout(() => {
+      setSent((previous) => (previous.at(-1) === wanted ? previous : [...previous, wanted]))
+      onChange(wanted || undefined)
+    }, TYPING_PAUSE_MS)
     return () => clearTimeout(timer)
-  }, [text, value, onChange])
+  }, [wanted, value, onChange])
 
   return (
     <div className={cn('relative w-full', className)}>
