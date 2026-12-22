@@ -35,6 +35,9 @@ export const reasonOf = (error: Error) =>
 export const isRefusal = (error: unknown): error is ApiError =>
   error instanceof ApiError && (error.code === 'validation_failed' || error.code === 'conflict')
 
+/** The request came from a guest: nobody has signed in, or the session has ended. */
+export const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401
+
 function isErrorBody(body: unknown): body is ApiErrorBody {
   return typeof body === 'object' && body !== null && 'error' in body
 }

@@ -156,7 +156,10 @@ export function ProductsPage() {
       confirmLabel: t('common.delete'),
     }
     if (!(await confirm(question))) return
-    remove.mutate(ids, { onSuccess: (count) => toast.success(t('products.deleted', { count })) })
+    remove.mutate(ids, {
+      onSuccess: (count) =>
+        count > 0 ? toast.success(t('products.deleted', { count })) : toast.info(t('table.alreadyDeleted')),
+    })
   }
 
   const startExport = (wanted: Parameters<typeof exportProducts.mutate>[0]) =>

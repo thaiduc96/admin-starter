@@ -24,3 +24,11 @@ export function useReturnFocus() {
     },
   }
 }
+
+/**
+ * For `onInteractOutside`. A toast lies over the drawer or dialog: reading it, or using its button, is no
+ * click outside.
+ */
+export const keepOpenForToast = (event: Event) => {
+  if (event.target instanceof Element && event.target.closest('[data-sonner-toaster]')) event.preventDefault()
+}

@@ -9,14 +9,13 @@ import type { Transfer, TransferStatus } from '@/api/types'
 import { DataTable, type Column } from '@/components/data-table/data-table'
 import { SelectFilter } from '@/components/data-table/filters'
 import { useListSearchUpdate } from '@/components/data-table/list-search'
+import { Modal } from '@/components/modal'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge, type Tone } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime, formatNumber } from '@/lib/format'
-import { useReturnFocus } from '@/lib/return-focus'
 import { useDownload } from '@/lib/use-download'
 import { TRANSFER_STATUSES, TRANSFER_TYPES, type TransferSearch } from './search'
 
@@ -95,34 +94,27 @@ const transferColumns = (t: TFunction, showErrors: (transfer: Transfer) => void)
 
 function RowErrorsDialog({ transfer, onClose }: { transfer: Transfer; onClose: () => void }) {
   const { t } = useTranslation()
-  const returnFocus = useReturnFocus()
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent {...returnFocus}>
-        <DialogHeader>
-          <DialogTitle>{t('transfers.errorsTitle')}</DialogTitle>
-          <DialogDescription>{transfer.file_name}</DialogDescription>
-        </DialogHeader>
-        <div className="max-h-96 overflow-y-auto rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-20">{t('transfers.row')}</TableHead>
-                <TableHead>{t('transfers.message')}</TableHead>
+    <Modal title={t('transfers.errorsTitle')} description={transfer.file_name} onClose={onClose}>
+      <div className="max-h-96 overflow-y-auto rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-20">{t('transfers.row')}</TableHead>
+              <TableHead>{t('transfers.message')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {transfer.errors.map((error, index) => (
+              <TableRow key={index}>
+                <TableCell className="tabular-nums">{error.row}</TableCell>
+                <TableCell className="whitespace-normal">{error.message}</TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {transfer.errors.map((error, index) => (
-                <TableRow key={index}>
-                  <TableCell className="tabular-nums">{error.row}</TableCell>
-                  <TableCell className="whitespace-normal">{error.message}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </DialogContent>
-    </Dialog>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </Modal>
   )
 }
 

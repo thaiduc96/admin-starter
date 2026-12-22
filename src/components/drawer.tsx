@@ -1,18 +1,15 @@
+import { cn } from 'cn'
 import type { ComponentProps } from 'react'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { useReturnFocus } from '@/lib/return-focus'
-import { cn } from 'cn'
-
-/** A toast lies over the drawer: reading it, or using its button, is no click outside the drawer. */
-const keepOpenForToast = (event: Event) => {
-  if (event.target instanceof Element && event.target.closest('[data-sonner-toaster]')) event.preventDefault()
-}
+import { keepOpenForToast, useReturnFocus } from '@/lib/dialog'
+import { CloseButton } from './close-button'
 
 /** The side panel under FormSheet and DetailSheet. Mount it when needed; it is open while mounted. */
 export function Drawer({
   onClose,
   onOpenAutoFocus,
   className,
+  children,
   ...props
 }: ComponentProps<typeof SheetContent> & { onClose: () => void }) {
   const returnFocus = useReturnFocus()
@@ -21,13 +18,17 @@ export function Drawer({
       <SheetContent
         {...props}
         className={cn('w-full gap-0 bg-card sm:max-w-xl', className)}
+        showCloseButton={false}
         onInteractOutside={keepOpenForToast}
         onOpenAutoFocus={(event) => {
           returnFocus.onOpenAutoFocus()
           onOpenAutoFocus?.(event)
         }}
         onCloseAutoFocus={returnFocus.onCloseAutoFocus}
-      />
+      >
+        {children}
+        <CloseButton />
+      </SheetContent>
     </Sheet>
   )
 }

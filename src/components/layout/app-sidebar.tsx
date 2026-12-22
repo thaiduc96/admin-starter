@@ -91,7 +91,7 @@ export function AppSidebar() {
           ))}
         </nav>
       </SidebarContent>
-      <SidebarRail />
+      <SidebarRail aria-label={t('nav.resize')} title={t('nav.resize')} />
     </Sidebar>
   )
 }

@@ -10,7 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { useReturnFocus } from '@/lib/return-focus'
+import { useReturnFocus } from '@/lib/dialog'
 
 interface Question {
   title: string
@@ -28,7 +28,7 @@ const ConfirmContext = createContext<ConfirmContextValue | null>(null)
 
 /**
  * `if (await confirm({ ... }))` before anything that cannot be undone. The question goes away with the
- * component that asks it, e.g. when the session ends.
+ * component that asks it, e.g. when somebody else has signed in.
  */
 export function useConfirm() {
   const context = use(ConfirmContext)
