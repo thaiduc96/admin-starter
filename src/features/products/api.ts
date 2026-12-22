@@ -1,38 +1,33 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, fileForm, unwrap } from '@/api/client'
-import type { ProductCategory, ProductInput, ProductStatus } from '@/api/types'
-import type { ListSearch } from '@/components/data-table/list-search'
-
-export interface ProductFilters {
-  q?: string
-  status?: ProductStatus
-  category?: ProductCategory
-  created_from?: string
-  created_to?: string
-}
-
-/** The most ids the contract takes in one bulk delete. */
-const DELETE_AT_ONCE = 100
+import { api, multipart, unwrap } from '@/api/client'
+import type { Product, ProductInput, StoredFile } from '@/api/types'
+import { uploadImage } from '@/api/upload'
+import { deleteInBatches } from '@/components/data-table/selection'
+import type { ImageValue } from '@/components/form/image-value'
+import type { ProductListSearch } from './search'
 
 const PRODUCTS_KEY = ['products']
-export const TRANSFERS_KEY = ['transfers']
+export const PRODUCT_KEY = [...PRODUCTS_KEY, 'one']
+const TRANSFERS_KEY = ['transfers']
 
-export const useProducts = (query: ListSearch & ProductFilters) =>
+export const useProducts = (query: ProductListSearch) =>
   useQuery({
-    queryKey: [...PRODUCTS_KEY, query],
+    queryKey: [...PRODUCTS_KEY, 'list', query],
     queryFn: () => unwrap(api.GET('/products', { params: { query } })),
     placeholderData: keepPreviousData,
   })
 
-export const useProduct = (id: string | undefined) =>
+export const readProduct = async (id: string) =>
+  (await unwrap(api.GET('/products/{id}', { params: { path: { id } } }))).data
+
+/** For the form, which must start from what is stored now, never from an older copy. */
+export const useStoredProduct = (id: string | undefined) =>
   useQuery({
-    queryKey: ['product', id],
+    queryKey: ['stored-product', id],
     enabled: id !== undefined,
-    // A form must start from what is stored now, never from an older copy.
     gcTime: 0,
     staleTime: Infinity,
-    queryFn: async () =>
-      (await unwrap(api.GET('/products/{id}', { params: { path: { id: id ?? '' } } }))).data,
+    queryFn: () => readProduct(id ?? ''),
   })
 
 /** What a product change shows up in. */
@@ -46,33 +41,41 @@ function useRefresh() {
     )
 }
 
-export function useSaveProduct(id: string | undefined) {
+/** What the form holds: the fields of the contract, with a new picture not uploaded yet. */
+export type ProductChange = Omit<ProductInput, 'image_id'> & { image: ImageValue }
+
+async function imageIdOf({ file, isRemoved }: ImageValue, current: StoredFile | null | undefined) {
+  if (file) return (await uploadImage(file)).id
+  return isRemoved ? null : (current?.id ?? null)
+}
+
+/** Creates a product, or changes the given one. */
+export function useSaveProduct(product: Product | undefined) {
   const refresh = useRefresh()
   return useMutation({
     meta: { showsFieldErrors: true },
-    mutationFn: (body: ProductInput) =>
-      unwrap(
-        id === undefined
-          ? api.POST('/products', { body })
-          : api.PUT('/products/{id}', { params: { path: { id } }, body }),
-      ),
+    mutationFn: async ({ image, ...fields }: ProductChange) => {
+      const body = { ...fields, image_id: await imageIdOf(image, product?.image) }
+      return unwrap(
+        product
+          ? api.PUT('/products/{id}', { params: { path: { id: product.id } }, body })
+          : api.POST('/products', { body }),
+      )
+    },
     onSuccess: refresh,
   })
 }
 
-/** `onDeleted` hears of each batch, so a failure halfway does not leave deleted products selected. */
+/** `onDeleted` hears of each batch, before the lists are read again. */
 export function useDeleteProducts(onDeleted: (ids: string[]) => void) {
   const refresh = useRefresh()
   return useMutation({
-    mutationFn: async (ids: string[]) => {
-      let deleted = 0
-      for (let start = 0; start < ids.length; start += DELETE_AT_ONCE) {
-        const batch = ids.slice(start, start + DELETE_AT_ONCE)
-        deleted += (await unwrap(api.POST('/products/bulk-delete', { body: { ids: batch } }))).deleted
-        onDeleted(batch)
-      }
-      return { deleted }
-    },
+    mutationFn: (ids: string[]) =>
+      deleteInBatches(
+        ids,
+        (batch) => unwrap(api.POST('/products/bulk-delete', { body: { ids: batch } })),
+        onDeleted,
+      ),
     // Also after a failure: the batches before it are gone.
     onSettled: refresh,
   })
@@ -82,15 +85,19 @@ export function useImportProducts() {
   const queryClient = useQueryClient()
   return useMutation({
     meta: { showsOwnError: true },
-    mutationFn: (file: File) => unwrap(api.POST('/products/import', fileForm(file))),
+    mutationFn: (file: File) => unwrap(api.POST('/products/import', multipart({ file }))),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: TRANSFERS_KEY }),
   })
 }
 
+type ProductExport = ProductListSearch & { ids?: string[] }
+
+/** Exports the products of a filtered list, or only the given ones. */
 export function useExportProducts() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: ProductFilters) => unwrap(api.POST('/products/export', { body })),
+    mutationFn: ({ page: _page, per_page: _perPage, sort: _sort, ...body }: ProductExport) =>
+      unwrap(api.POST('/products/export', { body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: TRANSFERS_KEY }),
   })
 }

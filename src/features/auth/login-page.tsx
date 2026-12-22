@@ -6,11 +6,12 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
-import { api, apiHref, unwrap } from '@/api/client'
+import { api, ApiError, apiHref, unwrap } from '@/api/client'
 import { meQuery } from '@/app/auth'
 import { ME_KEY } from '@/app/auth-keys'
 import { config } from '@/app/config'
 import { Field } from '@/components/form/field'
+import { FormError } from '@/components/form/form-error'
 import { PasswordInput } from '@/components/form/password-input'
 import { showServerErrors } from '@/components/form/server-errors'
 import { BrandMark } from '@/components/layout/app-sidebar'
@@ -48,11 +49,16 @@ function PasswordForm() {
   })
   const { errors } = form.formState
   const login = useMutation({
-    meta: { showsFieldErrors: true },
+    meta: { showsOwnError: true },
     mutationFn: (body: z.infer<typeof schema>) => unwrap(api.POST('/auth/login', { body })),
     // The login page then sees an account and leaves.
     onSuccess: ({ data }) => queryClient.setQueryData(ME_KEY, data),
-    onError: (error) => showServerErrors(error, form.setError, ['email', 'password']),
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'validation_failed')
+        showServerErrors(error, form.setError, ['email', 'password'])
+      // Too many attempts, or no connection: stays on screen, since it says when to try again.
+      else form.setError('root', { message: error.message })
+    },
   })
 
   return (
@@ -61,6 +67,7 @@ function PasswordForm() {
       className="space-y-4"
       onSubmit={(event) => void form.handleSubmit((values) => login.mutate(values))(event)}
     >
+      {errors.root && <FormError>{errors.root.message}</FormError>}
       <Field label={t('auth.email')} error={errors.email?.message}>
         {(control) => (
           <Input {...control} type="email" autoComplete="username" autoFocus {...form.register('email')} />
@@ -119,9 +126,9 @@ export function LoginPage() {
           <h1 className="text-2xl font-semibold tracking-tight">{t('auth.title')}</h1>
           <p className="mt-1 mb-6 text-muted-foreground">{t('auth.subtitle')}</p>
           {error && (
-            <p role="alert" className="mb-4 rounded-md bg-danger-soft px-3 py-2 text-danger">
-              {t('auth.microsoftFailed')}
-            </p>
+            <div className="mb-4">
+              <FormError>{t('auth.microsoftFailed')}</FormError>
+            </div>
           )}
           {!methods && !methodsError && (
             <output className="block space-y-4" aria-label={t('common.loading')}>

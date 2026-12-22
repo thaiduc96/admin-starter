@@ -1,11 +1,12 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { z } from 'zod'
 
 export const PAGE_SIZES = [10, 20, 50, 100] as const
-export const DEFAULT_PAGE_SIZE = 20
 
-const optionalText = z.coerce.string().optional().catch(undefined)
+/** The router reads `?view=12` as a number; an id is a text all the same. */
+export const optionalText = z.coerce.string().optional().catch(undefined)
+export const optionalFlag = z.boolean().optional().catch(undefined)
 const optionalDay = z.iso.date().optional().catch(undefined)
 
 /** The state of a list lives in the address, so it survives a reload and can be sent to somebody. */
@@ -17,7 +18,13 @@ export const listSearchSchema = z.object({
 })
 export const periodSearchSchema = z.object({ created_from: optionalDay, created_to: optionalDay })
 
+/** What is open over a list: the details of a record, or a form (`new`, or the id of the record). */
+export const panelSearchSchema = z.object({ view: optionalText, form: optionalText })
+export const NEW_RECORD = 'new'
+
 export type ListSearch = z.infer<typeof listSearchSchema>
+type Panels = z.infer<typeof panelSearchSchema>
+const NO_PANEL: Panels = { view: undefined, form: undefined }
 
 const LIST_KEYS = new Set(['page', 'per_page', 'sort'])
 
@@ -35,6 +42,23 @@ export function useListSearchUpdate<Search extends ListSearch>() {
     },
     [navigate],
   )
+}
+
+/** Opens and closes what lies over a list. One panel at a time, named by the address. */
+export function usePanels() {
+  const navigate = useNavigate()
+  return useMemo(() => {
+    const go = (panel: Panels, replace: boolean) => {
+      const search = (previous: object) => ({ ...previous, ...NO_PANEL, ...panel })
+      void navigate({ to: '.', search: search as never, replace })
+    }
+    return {
+      openView: (id: string) => go({ view: id }, false),
+      openForm: (form: string) => go({ form }, false),
+      // Replaces the address, so the back button does not open the panel again.
+      close: () => go({}, true),
+    }
+  }, [navigate])
 }
 
 export function nextSort(current: string | undefined, column: string): string | undefined {

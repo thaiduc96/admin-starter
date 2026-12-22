@@ -25,7 +25,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { hasFilters, nextSort, type ListSearch } from './list-search'
-import { SearchFilter } from './filters'
+import { TextFilter } from './filters'
 import { Pagination, useLastPageWhenBeyond } from './pagination'
 
 export interface Column<Row> {
@@ -52,7 +52,8 @@ interface DataTableProps<Row extends { id: string }, Search extends ListSearch> 
   query: UseQueryResult<{ data: Row[]; meta: PageMeta }>
   search: Search
   onSearchChange: (patch: Partial<Search>) => void
-  searchPlaceholder: string
+  /** What the search looks at. Left out when the list has no search. */
+  searchPlaceholder?: string
   filters?: ReactNode
   onClearFilters: () => void
   rowActions?: (row: Row) => ReactNode
@@ -60,6 +61,9 @@ interface DataTableProps<Row extends { id: string }, Search extends ListSearch> 
 }
 
 const SKELETON_ROWS = 8
+/** Keeps the actions in sight while a wide list scrolls sideways under them. */
+const ACTIONS_CELL =
+  'sticky right-0 bg-inherit before:absolute before:inset-y-0 before:-left-4 before:w-4 before:bg-inherit before:mask-l-from-0% before:mask-l-to-100%'
 
 /** What the browser remembers under the key, unless somebody else wrote something there. */
 function storedIds(storageKey: string): string[] | undefined {
@@ -239,11 +243,14 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
         <SelectionBar selection={selection} />
       ) : (
         <div className="flex min-h-13 flex-wrap items-center gap-2 border-b px-4 py-2">
-          <SearchFilter
-            value={search.q ?? ''}
-            placeholder={searchPlaceholder}
-            onChange={(q) => onSearchChange({ q: q || undefined } as Partial<Search>)}
-          />
+          {searchPlaceholder && (
+            <TextFilter
+              label={searchPlaceholder}
+              value={search.q}
+              onChange={(q) => onSearchChange({ q } as Partial<Search>)}
+              className="sm:w-64"
+            />
+          )}
           {filters}
           {isFiltered && (
             <Button variant="ghost" size="sm" onClick={onClearFilters}>
@@ -257,7 +264,7 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
 
       <Table className={cn('transition-opacity', query.isPlaceholderData && 'opacity-60')}>
         <TableHeader>
-          <TableRow className="bg-muted/60 hover:bg-muted/60">
+          <TableRow className="bg-muted hover:bg-muted">
             {selection && (
               <TableHead className="w-10 pl-4">
                 <Checkbox
@@ -282,7 +289,9 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
                     label={column.header}
                     direction={sortDirection(search.sort, column.id)}
                     onSort={() =>
-                      onSearchChange({ sort: nextSort(search.sort, column.id) } as Partial<Search>)
+                      onSearchChange({
+                        sort: nextSort(search.sort, column.id),
+                      } as Partial<Search>)
                     }
                   />
                 ) : (
@@ -291,7 +300,7 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
               </TableHead>
             ))}
             {rowActions && (
-              <TableHead className="w-12">
+              <TableHead className={cn('w-12', ACTIONS_CELL)}>
                 <span className="sr-only">{t('common.actions')}</span>
               </TableHead>
             )}
@@ -306,13 +315,12 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
                 </TableCell>
               </TableRow>
             ))}
-          {!query.isPending && rows.length === 0 && (
-            <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={columnCount}>{message()}</TableCell>
-            </TableRow>
-          )}
           {rows.map((row) => (
-            <TableRow key={row.id} data-state={selection?.ids.has(row.id) ? 'selected' : undefined}>
+            <TableRow
+              key={row.id}
+              data-state={selection?.ids.has(row.id) ? 'selected' : undefined}
+              className="bg-card hover:bg-muted has-aria-expanded:bg-muted"
+            >
               {selection && (
                 <TableCell className="pl-4">
                   <Checkbox
@@ -330,11 +338,15 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
                   {column.cell(row)}
                 </TableCell>
               ))}
-              {rowActions && <TableCell className="pr-3 text-right">{rowActions(row)}</TableCell>}
+              {rowActions && (
+                <TableCell className={cn('pr-3 text-right', ACTIONS_CELL)}>{rowActions(row)}</TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>
       </Table>
+      {/* Outside the table, which is wider than a phone and scrolls sideways. */}
+      {!query.isPending && rows.length === 0 && message()}
 
       {query.data && query.data.meta.total > 0 && (
         <Pagination

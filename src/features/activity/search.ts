@@ -1,7 +1,12 @@
 import { z } from 'zod'
 import type { ActivityAction } from '@/api/types'
 import type { Tone } from '@/components/status-badge'
-import { listSearchSchema, periodSearchSchema } from '@/components/data-table/list-search'
+import {
+  listSearchSchema,
+  optionalText,
+  panelSearchSchema,
+  periodSearchSchema,
+} from '@/components/data-table/list-search'
 
 export const ACTIVITY_ACTIONS = [
   'created',
@@ -20,9 +25,12 @@ export const ACTION_TONES: Record<ActivityAction, Tone> = {
   signed_in: 'neutral',
 }
 
-export const activitySearchSchema = listSearchSchema.extend(periodSearchSchema.shape).extend({
-  action: z.enum(ACTIVITY_ACTIONS).optional().catch(undefined),
-  /** The id of the entry whose details are open. */
-  entry: z.coerce.string().optional().catch(undefined),
-})
-export type ActivitySearch = z.infer<typeof activitySearchSchema>
+export const activitySearchSchema = listSearchSchema
+  .extend(periodSearchSchema.shape)
+  .extend(panelSearchSchema.pick({ view: true }).shape)
+  .extend({
+    action: z.enum(ACTIVITY_ACTIONS).optional().catch(undefined),
+    /** Comes with a link from the list of users. */
+    user_id: optionalText,
+  })
+export type ActivityListSearch = Omit<z.infer<typeof activitySearchSchema>, 'view'>

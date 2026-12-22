@@ -1,10 +1,11 @@
 import { useNavigate } from '@tanstack/react-router'
-import { LogOutIcon, MoonIcon, PackagePlusIcon, SearchIcon, SunIcon } from 'lucide-react'
+import { LogOutIcon, MoonIcon, PackagePlusIcon, SearchIcon, ShieldPlusIcon, SunIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isAllowed, useCan, useMe } from '@/app/auth'
+import { isAllowed, useMe } from '@/app/auth'
 import { NAVIGATION } from '@/app/navigation'
 import { useTheme } from '@/app/theme'
+import { NEW_RECORD } from '@/components/data-table/list-search'
 import { Button } from '@/components/ui/button'
 import {
   CommandDialog,
@@ -16,6 +17,12 @@ import {
 } from '@/components/ui/command'
 import { useSignOut } from './use-sign-out'
 
+/** What can be started from anywhere: each opens the form of its list. */
+const NEW_RECORDS = [
+  { to: '/products', permission: 'products.create', label: 'products.create', icon: PackagePlusIcon },
+  { to: '/roles', permission: 'roles.manage', label: 'roles.create', icon: ShieldPlusIcon },
+] as const
+
 const IS_MAC = /mac/i.test(navigator.userAgent)
 
 export function CommandMenu() {
@@ -25,7 +32,6 @@ export function CommandMenu() {
   const me = useMe()
   const signOut = useSignOut()
   const { setTheme } = useTheme()
-  const canCreateProduct = useCan('products.create')
   const pages = NAVIGATION.flatMap((group) => group.items).filter((item) => isAllowed(me, item.anyOf))
 
   useEffect(() => {
@@ -77,11 +83,16 @@ export function CommandMenu() {
             ))}
           </CommandGroup>
           <CommandGroup heading={t('command.actions')}>
-            {canCreateProduct && (
-              <CommandItem onSelect={run(() => void navigate({ to: '/products', search: { form: 'new' } }))}>
-                <PackagePlusIcon />
-                {t('products.create')}
-              </CommandItem>
+            {NEW_RECORDS.filter(({ permission }) => isAllowed(me, [permission])).map(
+              ({ to, label, icon: Icon }) => (
+                <CommandItem
+                  key={to}
+                  onSelect={run(() => void navigate({ to, search: { form: NEW_RECORD } }))}
+                >
+                  <Icon />
+                  {t(label)}
+                </CommandItem>
+              ),
             )}
             <CommandItem onSelect={run(() => setTheme('light'))}>
               <SunIcon />

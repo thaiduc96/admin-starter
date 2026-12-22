@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import { config } from '@/app/config'
 import i18n from '@/app/i18n'
+import { toFormData } from './form-data'
 import type { paths } from './schema'
 import type { ApiErrorBody } from './types'
 
@@ -25,6 +26,14 @@ export class ApiError extends Error {
     this.fields = fields
   }
 }
+
+/** What a failure says where no form shows it field by field: the first message of a rejected input. */
+export const reasonOf = (error: Error) =>
+  error instanceof ApiError ? (Object.values(error.fields).flat()[0] ?? error.message) : error.message
+
+/** The server understood the request and refused what it asks: a wrong value, or a rule of the application. */
+export const isRefusal = (error: unknown): error is ApiError =>
+  error instanceof ApiError && (error.code === 'validation_failed' || error.code === 'conflict')
 
 function isErrorBody(body: unknown): body is ApiErrorBody {
   return typeof body === 'object' && body !== null && 'error' in body
@@ -67,17 +76,14 @@ export async function unwrap<T>(request: Promise<{ data?: T }>): Promise<T> {
   return data as T
 }
 
-/** For a multipart body, which openapi-fetch would otherwise send as JSON. */
-export function fileForm(file: File) {
-  return {
-    body: { file: file as unknown as string },
-    bodySerializer: () => {
-      const form = new FormData()
-      form.set('file', file)
-      return form
-    },
-  }
-}
+/**
+ * A body with a file in it, which openapi-fetch would otherwise send as JSON. The contract writes a file
+ * as text, so the types of the two sides cannot meet here.
+ */
+export const multipart = (values: object) => ({
+  body: values as never,
+  bodySerializer: () => toFormData(values),
+})
 
 /** Address of an endpoint the browser opens itself: a download or a sign-in redirect. */
 export function apiHref(path: string, query: Record<string, string> = {}): string {

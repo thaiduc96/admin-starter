@@ -18,7 +18,9 @@ export function StatTile({ label, value, icon: Icon, link }: StatTileProps) {
   const content = (
     <>
       <div className="flex items-center justify-between gap-2 text-muted-foreground">
-        <span className="truncate">{label}</span>
+        <span className="truncate" title={label}>
+          {label}
+        </span>
         <Icon className="size-4 shrink-0" aria-hidden />
       </div>
       {value === undefined ? (

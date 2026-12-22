@@ -1,10 +1,11 @@
 import { Loader2Icon, Trash2Icon, UploadIcon } from 'lucide-react'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IMAGE_TYPES } from '@/api/upload'
+import { toast } from 'sonner'
 import { useMe } from '@/app/auth'
 import { Button } from '@/components/ui/button'
 import { UserAvatar } from '@/components/user-avatar'
+import { checkImage, IMAGE_ACCEPT } from '@/lib/file-checks'
 import { useChangeAvatar } from './api'
 
 /** The own picture. A change is saved at once, like the main colour. */
@@ -13,6 +14,12 @@ export function AvatarPicker() {
   const me = useMe()
   const change = useChangeAvatar()
   const picker = useRef<HTMLInputElement>(null)
+
+  const save = (picture: File) => {
+    const problem = checkImage(picture, t)
+    if (problem) toast.error(problem)
+    else change.mutate(picture)
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-4">
@@ -47,13 +54,13 @@ export function AvatarPicker() {
       <input
         ref={picker}
         type="file"
-        accept={IMAGE_TYPES}
+        accept={IMAGE_ACCEPT}
         className="hidden"
         aria-hidden
         tabIndex={-1}
         onChange={(event) => {
           const picture = event.target.files?.[0]
-          if (picture) change.mutate(picture)
+          if (picture) save(picture)
           event.target.value = ''
         }}
       />

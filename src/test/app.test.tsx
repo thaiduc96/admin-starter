@@ -2,7 +2,7 @@ import { createMemoryHistory } from '@tanstack/react-router'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { App } from '@/app/app'
 import { createAppRouter } from '@/app/router'
 import { db } from '@/mocks/db'
@@ -16,8 +16,13 @@ function openApp(path: string, userId: string | null = ADMIN) {
   db.sessionUserId = userId
   const router = createAppRouter({ history: createMemoryHistory({ initialEntries: [path] }) })
   render(<App router={router} />)
-  return { router, user: userEvent.setup() }
+  // A file input's `accept` only filters the picker of the system; dropped files get past it.
+  return { router, user: userEvent.setup({ applyAccept: false }) }
 }
+
+const panel = async () => within(await screen.findByRole('dialog'))
+const answer = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
+  user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name }))
 
 async function signIn(user: ReturnType<typeof userEvent.setup>, password = 'password') {
   await user.type(await screen.findByLabelText('Email'), 'admin@example.test')
@@ -40,6 +45,18 @@ describe('signing in', () => {
     const { user } = openApp('/login', null)
     await signIn(user, 'wrong')
     expect(await screen.findByRole('alert')).toHaveTextContent('Email hoặc mật khẩu không đúng.')
+  })
+
+  it('keeps on screen why it has to wait after too many attempts', async () => {
+    const message = 'Thử lại sau 60 giây.'
+    server.use(
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json({ error: { code: 'too_many_requests', message } }, { status: 429 }),
+      ),
+    )
+    const { user } = openApp('/login', null)
+    await signIn(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
   })
 
   it.each(['//evil.example', '/\\evil.example', 'https://evil.example'])(
@@ -78,7 +95,7 @@ describe('permissions', () => {
     openApp('/products', VIEWER)
     await screen.findByText('LI-1000')
     expect(screen.queryByRole('button', { name: 'Thêm sản phẩm' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /^Chọn/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Người dùng' })).not.toBeInTheDocument()
   })
 
@@ -143,13 +160,157 @@ describe('products', () => {
   it('deletes the selected rows after a confirmation', async () => {
     const { user } = openApp('/products')
     await screen.findByText('LI-1000')
-    const [, first, second] = screen.getAllByRole('checkbox')
+    const [first, second] = screen.getAllByRole('checkbox', { name: 'Chọn dòng' })
     await user.click(first!)
     await user.click(second!)
     await user.click(screen.getByRole('button', { name: 'Xóa' }))
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Xóa' }))
     await waitFor(() => expect(screen.queryByText('LI-1000')).not.toBeInTheDocument())
     expect(db.products).toHaveLength(126)
+  })
+
+  it('exports only the selected rows', async () => {
+    const { user } = openApp('/products')
+    await screen.findByText('LI-1000')
+    await user.click(screen.getAllByRole('checkbox', { name: 'Chọn dòng' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Xuất dòng đã chọn' }))
+    await waitFor(() => expect(db.transfers[0]).toMatchObject({ type: 'export', total: 1 }))
+  })
+
+  it('narrows the list to what is out of stock', async () => {
+    const { user, router } = openApp('/products')
+    await user.click(await screen.findByRole('checkbox', { name: 'Hết hàng' }))
+    await waitFor(() => expect(router.state.location.search).toEqual({ out_of_stock: true }))
+    const total = db.products.filter(({ stock }) => stock === 0).length
+    expect(await screen.findByText(`1–${total} trong ${total}`)).toBeVisible()
+  })
+
+  it('opens the details from the name, by an address that can be sent on', async () => {
+    const { user, router } = openApp('/products')
+    const [product] = db.products
+    await user.click(await screen.findByRole('button', { name: product!.name }))
+    expect((await panel()).getByText('LI-1000')).toBeVisible()
+    expect(router.state.location.searchStr).toBe('?view=1')
+    await user.click((await panel()).getByRole('button', { name: 'Sửa' }))
+    expect((await panel()).getByLabelText(/Mã SKU/)).toHaveValue('LI-1000')
+    expect(router.state.location.searchStr).toBe('?form=1')
+  })
+
+  it.each(['view', 'form'])('closes ?%s= of a product that is gone, and says so', async (key) => {
+    const { router } = openApp(`/products?${key}=999999`)
+    expect(await screen.findByText('Không tìm thấy dữ liệu.')).toBeVisible()
+    await waitFor(() => expect(router.state.location.search).toEqual({}))
+  })
+
+  it('deletes from the details of a product that is not on the page', async () => {
+    const { user } = openApp('/products?view=100')
+    await user.click((await panel()).getByRole('button', { name: 'Xóa' }))
+    await answer(user, 'Xóa')
+    expect(await screen.findByText('Đã xóa 1 sản phẩm.')).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('stores the picture with the form, keeps it, and removes it', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test/1')
+    const { user } = openApp('/products?form=1')
+    const save = async () => {
+      await user.click((await panel()).getByRole('button', { name: 'Lưu' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    }
+    const edit = async () => {
+      await user.click(screen.getByRole('button', { name: `Thao tác: ${db.products[0]!.name}` }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Sửa' }))
+    }
+    const picture = (type: string) => new File(['x'], 'den.png', { type })
+
+    await user.upload((await panel()).getByLabelText('Hình ảnh'), picture('text/plain'))
+    await user.click((await panel()).getByRole('button', { name: 'Lưu' }))
+    expect(await screen.findByText('Ảnh phải là PNG, JPG hoặc WebP.')).toBeVisible()
+    expect(db.files).toHaveLength(0)
+
+    await user.upload((await panel()).getByLabelText('Hình ảnh', { selector: 'input' }), picture('image/png'))
+    await save()
+    expect(db.products[0]!.image).toEqual(db.files[0])
+
+    await edit()
+    await save()
+    expect(db.products[0]!.image).toEqual(db.files[0])
+
+    await edit()
+    await user.click((await panel()).getByRole('button', { name: 'Gỡ ảnh' }))
+    await save()
+    expect(db.products[0]!.image).toBeNull()
+  })
+})
+
+describe('a rule that refuses a form', () => {
+  const refuse = (method: 'put' | 'patch', path: string) =>
+    server.use(
+      http[method](`*/api/v1${path}`, () =>
+        HttpResponse.json({ error: { code: 'conflict', message: 'Đang được kiểm kê.' } }, { status: 409 }),
+      ),
+    )
+
+  it('is explained in the drawer, which stays open', async () => {
+    refuse('put', '/products/:id')
+    const { user } = openApp('/products?form=1')
+    await user.click((await panel()).getByRole('button', { name: 'Lưu' }))
+    expect(await (await panel()).findByRole('alert')).toHaveTextContent('Đang được kiểm kê.')
+    expect(screen.getAllByText('Đang được kiểm kê.')).toHaveLength(1)
+  })
+
+  it('is explained on the settings page', async () => {
+    refuse('patch', '/auth/me')
+    const { user } = openApp('/settings')
+    await user.type(await screen.findByLabelText(/Họ tên/), ' A')
+    await user.click(screen.getByRole('button', { name: 'Lưu' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đang được kiểm kê.')
+  })
+})
+
+describe('transfers', () => {
+  it('saves a file under the name the server gives it', async () => {
+    const saved: string[] = []
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test/1')
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download)
+    })
+    server.use(
+      http.get(
+        '*/api/v1/transfers/:id/download',
+        () =>
+          new HttpResponse('sku', {
+            headers: {
+              'Content-Disposition': `attachment; filename="gia.csv"; filename*=UTF-8''gi%C3%A1.csv`,
+            },
+          }),
+      ),
+    )
+    const { user } = openApp('/transfers')
+    await user.click(await screen.findByRole('button', { name: 'Tải file: san-pham.csv' }))
+    await waitFor(() => expect(saved).toEqual(['giá.csv']))
+  })
+})
+
+describe('activity', () => {
+  it('shows what one user did, until the filter is taken off', async () => {
+    const { user, router } = openApp('/users')
+    await user.click(await screen.findByRole('button', { name: 'Thao tác: Lê Quốc Bảo' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Xem nhật ký' }))
+    await user.click(await screen.findByRole('button', { name: 'Bỏ lọc: Người thực hiện: Lê Quốc Bảo' }))
+    expect(router.state.location.pathname).toBe('/activity')
+    await waitFor(() => expect(router.state.location.search).toEqual({}))
+  })
+})
+
+describe('roles', () => {
+  it('gives "view" along with any other permission, and takes the others away with it', async () => {
+    const { user } = openApp('/roles?form=3')
+    const permission = async (name: string) => (await panel()).getByRole('checkbox', { name })
+    await user.click(await permission('Người dùng: Quản lý'))
+    expect(await permission('Người dùng: Xem')).toBeChecked()
+    await user.click(await permission('Người dùng: Xem'))
+    expect(await permission('Người dùng: Quản lý')).not.toBeChecked()
   })
 })
 

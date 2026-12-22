@@ -1,6 +1,6 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
-import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { HistoryIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -31,15 +31,15 @@ const userColumns = (t: TFunction, myId: string): Column<User>[] => [
     sortable: true,
     cell: (user) => (
       <div className="flex items-center gap-3">
-        <UserAvatar name={user.name} />
-        <div>
-          <p className="font-medium">
+        <UserAvatar name={user.name} url={user.avatar_url} />
+        <div className="w-max max-w-64">
+          <p className="truncate font-medium" title={user.name}>
             {user.name}
             {user.id === myId && (
               <span className="font-normal text-muted-foreground"> ({t('users.you')})</span>
             )}
           </p>
-          <p className="text-xs text-muted-foreground">{user.email}</p>
+          <p className="truncate text-xs text-muted-foreground">{user.email}</p>
         </div>
       </div>
     ),
@@ -82,7 +82,7 @@ const userColumns = (t: TFunction, myId: string): Column<User>[] => [
   },
   {
     id: 'created_at',
-    header: t('products.createdAt'),
+    header: t('common.createdAt'),
     sortable: true,
     hidden: true,
     cell: ({ created_at }) => formatDate(created_at),
@@ -99,6 +99,7 @@ export function UsersPage() {
   const { data: roles = [] } = useRoles()
   const remove = useDeleteUser()
   const canManage = useCan('users.manage')
+  const canSeeActivity = useCan('activity.view')
   const columns = useMemo(() => userColumns(t, me.id), [t, me.id])
 
   const deleteUser = async (user: User) => {
@@ -148,16 +149,26 @@ export function UsersPage() {
           </>
         }
         rowActions={
-          canManage
+          canManage || canSeeActivity
             ? (user) => (
                 <RowMenu label={user.name}>
-                  <DropdownMenuItem asChild>
-                    <Link to="/users/$userId" params={{ userId: user.id }}>
-                      <PencilIcon />
-                      {t('common.edit')}
-                    </Link>
-                  </DropdownMenuItem>
-                  {user.id !== me.id && (
+                  {canManage && (
+                    <DropdownMenuItem asChild>
+                      <Link to="/users/$userId" params={{ userId: user.id }}>
+                        <PencilIcon />
+                        {t('common.edit')}
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  {canSeeActivity && (
+                    <DropdownMenuItem asChild>
+                      <Link to="/activity" search={{ user_id: user.id }}>
+                        <HistoryIcon />
+                        {t('users.viewActivity')}
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  {canManage && user.id !== me.id && (
                     <DropdownMenuItem variant="destructive" onSelect={() => void deleteUser(user)}>
                       <Trash2Icon />
                       {t('common.delete')}

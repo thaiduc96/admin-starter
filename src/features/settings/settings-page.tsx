@@ -10,6 +10,7 @@ import { useMe } from '@/app/auth'
 import { LANGUAGES } from '@/app/i18n'
 import { THEMES, useTheme, type Theme } from '@/app/theme'
 import { Field } from '@/components/form/field'
+import { FormError } from '@/components/form/form-error'
 import { PasswordInput } from '@/components/form/password-input'
 import { showServerErrors } from '@/components/form/server-errors'
 import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
@@ -40,7 +41,8 @@ function ProfileForm() {
       .max(100, t('validation.maxLength', { max: 100 })),
   })
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: me.name } })
-  useUnsavedChangesGuard({ isDirty: form.formState.isDirty, isSaving: update.isPending })
+  const { errors, isDirty } = form.formState
+  useUnsavedChangesGuard({ isDirty, isSaving: update.isPending })
   const submit = form.handleSubmit((body) =>
     update.mutate(body, {
       onSuccess: ({ data }) => {
@@ -61,13 +63,14 @@ function ProfileForm() {
         </h2>
         <AvatarPicker />
       </section>
-      <Field label={t('settings.name')} required error={form.formState.errors.name?.message}>
+      {errors.root && <FormError>{errors.root.message}</FormError>}
+      <Field label={t('settings.name')} required error={errors.name?.message}>
         {(control) => <Input {...control} autoComplete="name" {...form.register('name')} />}
       </Field>
       <Field label={t('settings.email')} hint={t('settings.emailHint')}>
         {(control) => <Input {...control} value={me.email} disabled />}
       </Field>
-      <Button type="submit" disabled={update.isPending || !form.formState.isDirty}>
+      <Button type="submit" disabled={update.isPending || !isDirty}>
         {t('common.save')}
       </Button>
     </form>
@@ -108,6 +111,7 @@ function PasswordForm() {
       onSubmit={(event) => void form.handleSubmit((values) => change.mutate(values))(event)}
       className={CARD}
     >
+      {errors.root && <FormError>{errors.root.message}</FormError>}
       <Field label={t('settings.currentPassword')} required error={errors.current_password?.message}>
         {(control) => (
           <PasswordInput

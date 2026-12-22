@@ -10,6 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { FormError } from './form-error'
 import type { UnsavedChangesGuard } from './unsaved-changes'
 
 interface FormSheetProps {
@@ -58,11 +59,7 @@ export function FormSheet({
           onSubmit={onSubmit}
           className="flex-1 space-y-5 overflow-y-auto px-6 py-5"
         >
-          {error && (
-            <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
-              {error}
-            </p>
-          )}
+          {error && <FormError>{error}</FormError>}
           {children}
         </form>
         <SheetFooter className="flex-row justify-end border-t px-6 py-3">

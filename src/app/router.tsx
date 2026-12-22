@@ -5,7 +5,9 @@ import {
   createRouter,
   lazyRouteComponent,
   Outlet,
+  parseSearchWith,
   redirect,
+  stringifySearchWith,
 } from '@tanstack/react-router'
 import { z } from 'zod'
 import type { Permission } from '@/api/types'
@@ -188,6 +190,9 @@ export const createAppRouter = (options: { history?: Parameters<typeof createRou
     routeTree,
     basepath: config.basePath || '/',
     context: { queryClient },
+    // Plain values, not JSON: an id is `?view=12`, not `?view=%2212%22`.
+    parseSearch: parseSearchWith((value) => value),
+    stringifySearch: stringifySearchWith(JSON.stringify),
     defaultPreload: 'intent',
     // React Query decides what is fresh.
     defaultPreloadStaleTime: 0,

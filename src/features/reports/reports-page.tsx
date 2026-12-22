@@ -9,7 +9,6 @@ import {
   PrinterIcon,
   SearchXIcon,
   TriangleAlertIcon,
-  XIcon,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ProductCategory, ProductReport, ProductStatus } from '@/api/types'
@@ -181,7 +180,6 @@ export function ReportsPage() {
   const period = periodLabel(t, search)
   // While the figures of a new filter load, the ones on screen still belong to the old one.
   const isCurrent = report !== undefined && !isPlaceholderData
-  const hasPeriod = Boolean(search.created_from ?? search.created_to)
 
   return (
     <>
@@ -223,20 +221,14 @@ export function ReportsPage() {
             ))}
           </SelectContent>
         </Select>
-        <PeriodFilter value={search} onChange={update} />
-        {hasPeriod && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => update({ created_from: undefined, created_to: undefined })}
-          >
-            <XIcon />
-            {t('table.clearFilters')}
-          </Button>
-        )}
+        <PeriodFilter
+          label={t('common.createdAt')}
+          value={{ from: search.created_from, to: search.created_to }}
+          onChange={({ from, to }) => update({ created_from: from, created_to: to })}
+        />
       </div>
 
-      {error ? (
+      {error && !report ? (
         <div className="rounded-lg border bg-card">
           <EmptyState icon={TriangleAlertIcon} title={t('table.loadFailed')} hint={error.message}>
             <Button variant="outline" onClick={() => void refetch()}>
