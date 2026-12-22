@@ -1,0 +1,43 @@
+# Keeps "https" when a proxy in front of this container ends the TLS connection.
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ''      $scheme;
+}
+
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+    server_tokens off;
+    client_max_body_size 20m;
+
+    gzip on;
+    gzip_vary on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    location /api/ {
+        proxy_pass ${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 ok;
+    }
+
+    # File names in assets/ change with their content.
+    location /assets/ {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    location / {
+        include /etc/nginx/security-headers.conf;
+        add_header Cache-Control no-cache;
+        try_files $uri /index.html;
+    }
+}

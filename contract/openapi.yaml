@@ -1,0 +1,769 @@
+openapi: 3.1.0
+info:
+  title: Admin API
+  version: 1.0.0
+  license: { name: Proprietary, identifier: LicenseRef-Proprietary }
+  description: |
+    The contract between the admin web app and its backend. Any backend (Go, Rust, Ruby, PHP, ...)
+    that answers these endpoints works with the app unchanged. The rules that hold everywhere are in
+    docs/backend-guide.md.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+tags:
+  - { name: Auth, description: Sign-in and the signed-in account }
+  - { name: Dashboard, description: Figures of the home page }
+  - { name: Products, description: The sample CRUD resource; copy it for a real one }
+  - { name: Files, description: Uploads that a record refers to by id }
+  - { name: Transfers, description: Imports and exports that run in the background }
+  - { name: Users, description: Accounts of the admin }
+  - { name: Roles, description: Roles and permissions }
+  - { name: Activity, description: Who did what }
+  - { name: Notifications, description: Messages for the signed-in account }
+
+paths:
+  /auth/config:
+    get:
+      tags: [Auth]
+      operationId: getAuthConfig
+      summary: Sign-in methods the login page offers
+      security: []
+      responses:
+        '200':
+          description: Enabled methods
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuthConfig' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Sign in with a password; sets the session cookie
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LoginInput' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: End the session
+      responses:
+        '204': { description: Signed out }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/microsoft/redirect:
+    get:
+      tags: [Auth]
+      operationId: microsoftRedirect
+      summary: Start the Microsoft sign-in
+      description: |
+        Opened as a page, not with fetch. The backend runs the OAuth flow, sets the session cookie and
+        returns the browser to `return_to`. A refused sign-in returns to `/login?error=<code>`.
+      security: []
+      parameters:
+        - name: return_to
+          in: query
+          description: A path of the app. The backend must refuse anything that is not a local path.
+          schema: { type: string }
+      responses:
+        '302': { description: To login.microsoftonline.com }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: The signed-in account with its permissions
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        '401': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Auth]
+      operationId: updateMe
+      summary: Update the own profile
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProfileInput' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/password:
+    put:
+      tags: [Auth]
+      operationId: updatePassword
+      summary: Change the own password
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PasswordInput' } } }
+      responses:
+        '204': { description: Changed }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboard
+      summary: Figures of the home page
+      responses:
+        '200':
+          description: Figures
+          content: { application/json: { schema: { $ref: '#/components/schemas/Dashboard' } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /products:
+    get:
+      tags: [Products]
+      operationId: listProducts
+      summary: List products
+      description: 'Permission: products.view. Sortable: sku, name, price, stock, created_at.'
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Search'
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ProductStatus' } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/ProductCategory' } }
+        - $ref: '#/components/parameters/CreatedFrom'
+        - $ref: '#/components/parameters/CreatedTo'
+      responses:
+        '200':
+          description: One page of products
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Product' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Products]
+      operationId: createProduct
+      summary: Create a product
+      description: 'Permission: products.create'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } }
+      responses:
+        '201': { $ref: '#/components/responses/Product' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /products/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Products]
+      operationId: getProduct
+      summary: One product
+      description: 'Permission: products.view'
+      responses:
+        '200': { $ref: '#/components/responses/Product' }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Products]
+      operationId: updateProduct
+      summary: Replace a product
+      description: 'Permission: products.update'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Product' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Products]
+      operationId: deleteProduct
+      summary: Delete a product
+      description: 'Permission: products.delete'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /products/bulk-delete:
+    post:
+      tags: [Products]
+      operationId: bulkDeleteProducts
+      summary: Delete several products
+      description: 'Permission: products.delete. Ids that no longer exist are ignored.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+      responses:
+        '200':
+          description: How many were deleted
+          content:
+            application/json:
+              schema: { type: object, required: [deleted], properties: { deleted: { type: integer } } }
+        default: { $ref: '#/components/responses/Error' }
+  /products/import:
+    post:
+      tags: [Products]
+      operationId: importProducts
+      summary: Import products from a spreadsheet in the background
+      description: 'Permission: products.import. Columns: sku, name, category, status, price, stock. A known sku is updated.'
+      requestBody:
+        required: true
+        content: { multipart/form-data: { schema: { $ref: '#/components/schemas/FileInput' } } }
+      responses:
+        '202': { $ref: '#/components/responses/Transfer' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /products/export:
+    post:
+      tags: [Products]
+      operationId: exportProducts
+      summary: Export the filtered products in the background
+      description: 'Permission: products.export'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                q: { type: string }
+                status: { $ref: '#/components/schemas/ProductStatus' }
+                category: { $ref: '#/components/schemas/ProductCategory' }
+                created_from: { type: string, format: date }
+                created_to: { type: string, format: date }
+      responses:
+        '202': { $ref: '#/components/responses/Transfer' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /files:
+    post:
+      tags: [Files]
+      operationId: uploadFile
+      summary: Upload an image and get an id to put in a record
+      description: PNG, JPEG or WebP up to 5 MB.
+      requestBody:
+        required: true
+        content: { multipart/form-data: { schema: { $ref: '#/components/schemas/FileInput' } } }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties: { data: { $ref: '#/components/schemas/StoredFile' } }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /transfers:
+    get:
+      tags: [Transfers]
+      operationId: listTransfers
+      summary: Imports and exports, newest first
+      description: 'Permission: transfers.view'
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Search'
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/TransferType' } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TransferStatus' } }
+      responses:
+        '200':
+          description: One page of transfers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Transfer' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        default: { $ref: '#/components/responses/Error' }
+  /transfers/{id}/download:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Transfers]
+      operationId: downloadTransfer
+      summary: The exported file, or the file that was imported
+      description: 'Permission: transfers.view. Sent with Content-Disposition attachment.'
+      responses:
+        '200':
+          description: The file
+          content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: List accounts
+      description: 'Permission: users.view. Sortable: name, email, last_login_at, created_at.'
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Search'
+        - { name: role_id, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/UserStatus' } }
+      responses:
+        '200':
+          description: One page of accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/User' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: Create an account
+      description: 'Permission: users.manage'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UserInput' } } }
+      responses:
+        '201': { $ref: '#/components/responses/User' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /users/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Users]
+      operationId: updateUser
+      summary: Update an account
+      description: 'Permission: users.manage. An empty password keeps the current one. Nobody can lock their own account (409).'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UserInput' } } }
+      responses:
+        '200': { $ref: '#/components/responses/User' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Users]
+      operationId: deleteUser
+      summary: Delete an account
+      description: 'Permission: users.manage. Nobody can delete their own account (409).'
+      responses:
+        '204': { description: Deleted }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /roles:
+    get:
+      tags: [Roles]
+      operationId: listRoles
+      summary: Every role
+      description: 'Permission: roles.view or users.view'
+      responses:
+        '200':
+          description: Roles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties: { data: { type: array, items: { $ref: '#/components/schemas/Role' } } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Roles]
+      operationId: createRole
+      summary: Create a role
+      description: 'Permission: roles.manage'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RoleInput' } } }
+      responses:
+        '201': { $ref: '#/components/responses/Role' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /roles/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Roles]
+      operationId: updateRole
+      summary: Update a role
+      description: 'Permission: roles.manage. A system role cannot change (409).'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RoleInput' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Role' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Roles]
+      operationId: deleteRole
+      summary: Delete a role
+      description: 'Permission: roles.manage. A system role, or a role somebody holds, cannot be deleted (409).'
+      responses:
+        '204': { description: Deleted }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /activity:
+    get:
+      tags: [Activity]
+      operationId: listActivity
+      summary: The activity log, newest first
+      description: 'Permission: activity.view'
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Search'
+        - { name: action, in: query, schema: { $ref: '#/components/schemas/ActivityAction' } }
+        - $ref: '#/components/parameters/CreatedFrom'
+        - $ref: '#/components/parameters/CreatedTo'
+      responses:
+        '200':
+          description: One page of entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: The latest 20 notifications of the signed-in account
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, unread]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+                  unread: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      operationId: readAllNotifications
+      summary: Mark every notification as read
+      responses:
+        '204': { description: Marked }
+        default: { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
+      description: HttpOnly, Secure, SameSite=Lax. The name is up to the backend.
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PerPage: { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Sort:
+      name: sort
+      in: query
+      description: A field name; a leading minus sorts descending. An unknown field is ignored.
+      schema: { type: string, examples: ['-created_at'] }
+    Search: { name: q, in: query, description: Free text, schema: { type: string } }
+    CreatedFrom: { name: created_from, in: query, schema: { type: string, format: date } }
+    CreatedTo: { name: created_to, in: query, description: Inclusive, schema: { type: string, format: date } }
+  responses:
+    Error:
+      description: Any failure, see the Error schema for the codes
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Me:
+      description: The signed-in account
+      content:
+        application/json:
+          schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/Me' } } }
+    Product:
+      description: The product
+      content:
+        application/json:
+          schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/Product' } } }
+    Transfer:
+      description: The transfer
+      content:
+        application/json:
+          schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/Transfer' } } }
+    User:
+      description: The account
+      content:
+        application/json:
+          schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/User' } } }
+    Role:
+      description: The role
+      content:
+        application/json:
+          schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/Role' } } }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable, for the program
+              enum: [unauthenticated, forbidden, not_found, conflict, validation_failed, too_many_requests, server_error]
+            message: { type: string, description: 'For the user, in the language of Accept-Language' }
+            fields:
+              type: object
+              description: With validation_failed, the messages of each input field
+              additionalProperties: { type: array, items: { type: string } }
+    PageMeta:
+      type: object
+      required: [page, per_page, total]
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+    AuthConfig:
+      type: object
+      required: [password, microsoft]
+      properties:
+        password: { type: boolean }
+        microsoft: { type: boolean }
+    LoginInput:
+      type: object
+      required: [email, password, remember]
+      properties:
+        email: { type: string }
+        password: { type: string }
+        remember: { type: boolean }
+    ProfileInput:
+      type: object
+      description: Only the fields that are sent change
+      properties:
+        name: { type: string, maxLength: 100 }
+        accent_color: { $ref: '#/components/schemas/AccentColor' }
+    AccentColor:
+      type: [string, 'null']
+      description: The main colour the user picked for the interface; null for the default of the app
+      pattern: '^#[0-9a-f]{6}$'
+    PasswordInput:
+      type: object
+      required: [current_password, password]
+      properties:
+        current_password: { type: string }
+        password: { type: string, minLength: 8 }
+    Permission:
+      type: string
+      enum:
+        - products.view
+        - products.create
+        - products.update
+        - products.delete
+        - products.import
+        - products.export
+        - transfers.view
+        - users.view
+        - users.manage
+        - roles.view
+        - roles.manage
+        - activity.view
+    Me:
+      type: object
+      required: [id, name, email, avatar_url, accent_color, roles, permissions]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        avatar_url: { type: [string, 'null'] }
+        accent_color: { $ref: '#/components/schemas/AccentColor' }
+        roles: { type: array, items: { type: string } }
+        permissions: { type: array, items: { $ref: '#/components/schemas/Permission' } }
+    Dashboard:
+      type: object
+      required: [totals, products_by_day, products_by_category]
+      properties:
+        totals:
+          type: object
+          required: [products, active_products, out_of_stock, users]
+          properties:
+            products: { type: integer }
+            active_products: { type: integer }
+            out_of_stock: { type: integer }
+            users: { type: integer }
+        products_by_day:
+          type: array
+          description: Products created on each of the last 30 days, oldest first, days without any included
+          items:
+            type: object
+            required: [date, count]
+            properties: { date: { type: string, format: date }, count: { type: integer } }
+        products_by_category:
+          type: array
+          items:
+            type: object
+            required: [category, count]
+            properties:
+              category: { $ref: '#/components/schemas/ProductCategory' }
+              count: { type: integer }
+    ProductStatus: { type: string, enum: [draft, active, discontinued] }
+    ProductCategory: { type: string, enum: [lighting, switch, cable, fan, appliance] }
+    Product:
+      type: object
+      required: [id, sku, name, category, status, price, stock, description, image, created_at, updated_at]
+      properties:
+        id: { type: string }
+        sku: { type: string }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/ProductCategory' }
+        status: { $ref: '#/components/schemas/ProductStatus' }
+        price: { type: integer, description: 'Dong, without decimals' }
+        stock: { type: integer }
+        description: { type: [string, 'null'] }
+        image: { oneOf: [{ $ref: '#/components/schemas/StoredFile' }, { type: 'null' }] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ProductInput:
+      type: object
+      required: [sku, name, category, status, price, stock, description, image_id]
+      properties:
+        sku: { type: string, maxLength: 50 }
+        name: { type: string, maxLength: 200 }
+        category: { $ref: '#/components/schemas/ProductCategory' }
+        status: { $ref: '#/components/schemas/ProductStatus' }
+        price: { type: integer, minimum: 0 }
+        stock: { type: integer, minimum: 0 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        image_id: { type: [string, 'null'] }
+    FileInput:
+      type: object
+      required: [file]
+      properties: { file: { type: string, format: binary } }
+    StoredFile:
+      type: object
+      required: [id, url]
+      properties: { id: { type: string }, url: { type: string } }
+    TransferType: { type: string, enum: [import, export] }
+    TransferStatus: { type: string, enum: [queued, running, completed, failed] }
+    Transfer:
+      type: object
+      required: [id, type, resource, status, file_name, total, succeeded, failed, errors, user, created_at, finished_at]
+      properties:
+        id: { type: string }
+        type: { $ref: '#/components/schemas/TransferType' }
+        resource: { type: string, enum: [products] }
+        status: { $ref: '#/components/schemas/TransferStatus' }
+        file_name: { type: string }
+        total: { type: integer }
+        succeeded: { type: integer }
+        failed: { type: integer }
+        errors:
+          type: array
+          description: At most the first 100 rows that failed
+          items:
+            type: object
+            required: [row, message]
+            properties: { row: { type: integer }, message: { type: string } }
+        user: { oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }] }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+    UserRef:
+      type: object
+      required: [id, name]
+      properties: { id: { type: string }, name: { type: string } }
+    UserStatus: { type: string, enum: [active, locked] }
+    User:
+      type: object
+      required: [id, name, email, status, roles, last_login_at, created_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        roles: { type: array, items: { $ref: '#/components/schemas/RoleRef' } }
+        last_login_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+    UserInput:
+      type: object
+      required: [name, email, status, role_ids, password]
+      properties:
+        name: { type: string, maxLength: 100 }
+        email: { type: string, format: email }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        role_ids: { type: array, items: { type: string } }
+        password: { type: [string, 'null'], description: Null for an account that only signs in with Microsoft }
+    RoleRef:
+      type: object
+      required: [id, name]
+      properties: { id: { type: string }, name: { type: string } }
+    Role:
+      type: object
+      required: [id, name, description, is_system, permissions, users_count]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        is_system: { type: boolean }
+        permissions: { type: array, items: { $ref: '#/components/schemas/Permission' } }
+        users_count: { type: integer }
+    RoleInput:
+      type: object
+      required: [name, description, permissions]
+      properties:
+        name: { type: string, maxLength: 60 }
+        description: { type: [string, 'null'], maxLength: 200 }
+        permissions: { type: array, items: { $ref: '#/components/schemas/Permission' } }
+    ActivityAction: { type: string, enum: [created, updated, deleted, imported, exported, signed_in] }
+    Activity:
+      type: object
+      required: [id, action, subject_type, subject_label, user, changes, ip, created_at]
+      properties:
+        id: { type: string }
+        action: { $ref: '#/components/schemas/ActivityAction' }
+        subject_type: { type: string, enum: [product, user, role, session] }
+        subject_label: { type: string }
+        user: { oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }] }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [field, before, after]
+            properties:
+              field: { type: string }
+              before: { type: [string, 'null'] }
+              after: { type: [string, 'null'] }
+        ip: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+    Notification:
+      type: object
+      required: [id, title, body, link, read_at, created_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        body: { type: [string, 'null'] }
+        link: { type: [string, 'null'], description: A path of the app }
+        read_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }

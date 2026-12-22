@@ -1,0 +1,333 @@
+import { File as NodeFile } from 'node:buffer'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { Ajv2020 } from 'ajv/dist/2020'
+import addFormats from 'ajv-formats'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+import type { Me, Product, ProductInput, Role, Transfer, User } from '@/api/types'
+
+/**
+ * Checks a backend against contract/openapi.yaml and the rules of docs/backend-guide.md.
+ *
+ *   npm test                     the mock API of the app
+ *   API_URL=http://127.0.0.1:8000/api/v1 API_EMAIL=... API_PASSWORD=... npm run test:contract
+ *
+ * It creates and deletes records, so point it at a test database only. The account needs every permission.
+ */
+const API_URL = process.env.API_URL?.replace(/\/$/, '') ?? `${window.location.origin}/api/v1`
+const EMAIL = process.env.API_EMAIL ?? 'admin@example.test'
+const PASSWORD = process.env.API_PASSWORD ?? 'password'
+const TRANSFER_TIMEOUT_MS = 60_000
+const POLL_MS = 100
+
+const run = Date.now().toString(36)
+const PNG = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
+  (char) => char.charCodeAt(0),
+)
+
+const document = parse(readFileSync(path.resolve('contract/openapi.yaml'), 'utf8')) as object
+const ajv = new Ajv2020({ strict: false, allErrors: true })
+addFormats.default(ajv)
+ajv.addSchema(document, 'contract')
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+interface Options {
+  /** The path as the contract writes it, when it holds an id. */
+  template?: string
+  body?: unknown
+  headers?: Record<string, string>
+}
+
+const cookies = new Map<string, string>()
+
+function rememberCookies(response: Response) {
+  for (const cookie of response.headers.getSetCookie()) {
+    const [pair = ''] = cookie.split(';')
+    const at = pair.indexOf('=')
+    cookies.set(pair.slice(0, at), pair.slice(at + 1))
+  }
+}
+
+const pointer = (text: string) => encodeURIComponent(text.replaceAll('~', '~0').replaceAll('/', '~1'))
+
+function schemaFor(template: string, method: Method, status: number) {
+  const operation = `contract#/paths/${pointer(template)}/${method.toLowerCase()}`
+  if (status >= 400) return ajv.compile({ $ref: 'contract#/components/schemas/Error' })
+  const responses = (
+    document as { paths: Record<string, Record<string, { responses: Record<string, { $ref?: string }> }>> }
+  ).paths[template]?.[method.toLowerCase()]?.responses
+  const declared = responses?.[status]
+  expect(declared, `${method} ${template} may not answer ${status}`).toBeDefined()
+  const base = declared?.$ref ? `contract${declared.$ref}` : `${operation}/responses/${status}`
+  return ajv.compile({ $ref: `${base}/content/${pointer('application/json')}/schema` })
+}
+
+/** Sends a request, checks the status and that the body is what the contract says, and returns the body. */
+async function call<T>(
+  method: Method,
+  url: string,
+  status: number,
+  { template, body, headers }: Options = {},
+): Promise<T> {
+  const upload = body instanceof FileUpload ? body : undefined
+  const response = await fetch(`${API_URL}${url}`, {
+    method,
+    redirect: 'manual',
+    headers: {
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(cookies.size > 0 && { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') }),
+      ...(body !== undefined && { 'Content-Type': upload?.contentType ?? 'application/json' }),
+      ...headers,
+    },
+    body: upload?.bytes ?? (body === undefined ? undefined : JSON.stringify(body)),
+  })
+  rememberCookies(response)
+  const text = await response.text()
+  expect(response.status, `${method} ${url}: ${text.slice(0, 500)}`).toBe(status)
+  if (status === 204) {
+    expect(text).toBe('')
+    return undefined as T
+  }
+  const data = JSON.parse(text) as T
+  const validate = schemaFor(template ?? url.replace(/\?.*/, ''), method, status)
+  expect(validate(data), `${method} ${url}: ${ajv.errorsText(validate.errors)}`).toBe(true)
+  return data
+}
+
+const login = () =>
+  call<{ data: Me }>('POST', '/auth/login', 200, {
+    body: { email: EMAIL, password: PASSWORD, remember: false },
+  })
+
+const product = (values: Partial<ProductInput> = {}): ProductInput => ({
+  sku: `CT-${run}`,
+  name: `Contract ${run}`,
+  category: 'cable',
+  status: 'draft',
+  price: 1000,
+  stock: 5,
+  description: null,
+  image_id: null,
+  ...values,
+})
+
+// Node parses a multipart body with this class; jsdom has put its own in the way.
+globalThis.File = NodeFile as typeof File
+
+/** Multipart by hand: the FormData of jsdom cannot be sent by Node's fetch. */
+class FileUpload {
+  readonly contentType = 'multipart/form-data; boundary=conformance'
+  readonly bytes: Uint8Array<ArrayBuffer>
+
+  constructor(content: string | Uint8Array, name: string, type: string) {
+    const head = `--conformance\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`
+    this.bytes = new Uint8Array(
+      Buffer.concat([Buffer.from(head), Buffer.from(content), Buffer.from('\r\n--conformance--\r\n')]),
+    )
+  }
+}
+
+describe('a guest', () => {
+  it('reads the sign-in methods', () => call('GET', '/auth/config', 200))
+  it('is refused everything else', async () => {
+    for (const url of [
+      '/auth/me',
+      '/dashboard',
+      '/products',
+      '/transfers',
+      '/users',
+      '/roles',
+      '/activity',
+      '/notifications',
+    ]) {
+      const { error } = await call<{ error: { code: string } }>('GET', url, 401)
+      expect(error.code).toBe('unauthenticated')
+    }
+  })
+  it('gets the reason of a refused sign-in on the email field', async () => {
+    const { error } = await call<{ error: { fields: Record<string, string[]> } }>(
+      'POST',
+      '/auth/login',
+      422,
+      { body: { email: EMAIL, password: `${PASSWORD}-wrong`, remember: false } },
+    )
+    expect(error.fields.email).toHaveLength(1)
+  })
+})
+
+describe('a signed-in administrator', () => {
+  let me: Me
+  beforeAll(async () => {
+    me = (await login()).data
+  })
+  afterAll(() => call('POST', '/auth/logout', 204))
+
+  it('has the account of the login answer', async () => {
+    expect((await call<{ data: Me }>('GET', '/auth/me', 200)).data).toEqual(me)
+  })
+
+  it('cannot write without the X-Requested-With header', async () => {
+    const response = await fetch(`${API_URL}/notifications/read-all`, {
+      method: 'POST',
+      headers: { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') },
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it.each(['/products', '/transfers', '/users', '/activity'])('pages %s', async (url) => {
+    const first = await call<{
+      data: { id: string }[]
+      meta: { page: number; per_page: number; total: number }
+    }>('GET', `${url}?per_page=1`, 200)
+    expect(first.data.length).toBeLessThanOrEqual(1)
+    expect(first.meta).toMatchObject({ page: 1, per_page: 1 })
+    const beyond = await call<{ data: unknown[] }>(
+      'GET',
+      `${url}?page=${first.meta.total + 1}&per_page=1`,
+      200,
+    )
+    expect(beyond.data).toEqual([])
+  })
+
+  it('reads 30 days of figures', async () => {
+    const figures = await call<{ products_by_day: { date: string }[] }>('GET', '/dashboard', 200)
+    const days = figures.products_by_day.map(({ date }) => date)
+    expect(days).toHaveLength(30)
+    expect(days).toEqual(days.toSorted())
+  })
+
+  it('keeps the colour it picked, and refuses one that is not a colour', async () => {
+    const pick = async (accent_color: string | null) =>
+      (await call<{ data: Me }>('PATCH', '/auth/me', 200, { body: { accent_color } })).data
+    expect(await pick('#0f766e')).toEqual({ ...me, accent_color: '#0f766e' })
+    await call('PATCH', '/auth/me', 422, { body: { accent_color: 'red' } })
+    expect(await pick(me.accent_color)).toEqual(me)
+  })
+
+  it('creates, finds, sorts, changes and deletes a product', async () => {
+    const template = '/products/{id}'
+    const { data: created } = await call<{ data: Product }>('POST', '/products', 201, { body: product() })
+    const { data: other } = await call<{ data: Product }>('POST', '/products', 201, {
+      body: product({ sku: `CT-${run}-2`, price: 2000 }),
+    })
+    const url = `/products/${created.id}`
+
+    const taken = await call<{ error: { fields: object } }>('POST', '/products', 422, { body: product() })
+    expect(taken.error.fields).toHaveProperty('sku')
+
+    const found = await call<{ data: Product[] }>('GET', `/products?q=${run}&sort=-price`, 200)
+    expect(found.data.map(({ id }) => id)).toEqual([other.id, created.id])
+    const active = await call<{ data: Product[] }>('GET', `/products?q=${run}&status=active`, 200)
+    expect(active.data).toEqual([])
+    await call('GET', '/products?sort=no_such_field', 200)
+
+    const { data: changed } = await call<{ data: Product }>('PUT', url, 200, {
+      template,
+      body: product({ price: 1500 }),
+    })
+    expect(changed).toMatchObject({ id: created.id, price: 1500, created_at: created.created_at })
+    expect((await call<{ data: Product }>('GET', url, 200, { template })).data).toEqual(changed)
+
+    await call('DELETE', url, 204, { template })
+    await call('GET', url, 404, { template })
+    const removed = await call<{ deleted: number }>('POST', '/products/bulk-delete', 200, {
+      body: { ids: [other.id, created.id] },
+    })
+    expect(removed.deleted).toBe(1)
+  })
+
+  it('names every wrong field of a product', async () => {
+    const { error } = await call<{ error: { fields: object } }>('POST', '/products', 422, {
+      body: product({ sku: '', name: '', price: -1 }),
+    })
+    expect(Object.keys(error.fields).toSorted()).toEqual(['name', 'price', 'sku'])
+  })
+
+  it('stores an image and refuses another file', async () => {
+    await call('POST', '/files', 201, { body: new FileUpload(PNG, 'dot.png', 'image/png') })
+    await call('POST', '/files', 422, { body: new FileUpload('text', 'note.txt', 'text/plain') })
+  })
+
+  it(
+    'exports in the background and hands over the file',
+    { timeout: TRANSFER_TIMEOUT_MS + 5000 },
+    async () => {
+      const { data: started } = await call<{ data: Transfer }>('POST', '/products/export', 202, { body: {} })
+      const finished = async () => {
+        const { data } = await call<{ data: Transfer[] }>(
+          'GET',
+          '/transfers?type=export&sort=-created_at',
+          200,
+        )
+        return data.find(({ id }) => id === started.id)?.status
+      }
+      await expect.poll(finished, { timeout: TRANSFER_TIMEOUT_MS, interval: POLL_MS }).toBe('completed')
+
+      const file = await fetch(`${API_URL}/transfers/${started.id}/download`, {
+        headers: { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') },
+      })
+      expect(file.status).toBe(200)
+      expect(file.headers.get('Content-Disposition')).toMatch(/^attachment/)
+      expect((await file.arrayBuffer()).byteLength).toBeGreaterThan(0)
+    },
+  )
+
+  it('accepts a spreadsheet to import and refuses another file', async () => {
+    await call('POST', '/products/import', 202, {
+      body: new FileUpload('sku,name,category,status,price,stock\n', 'products.csv', 'text/csv'),
+    })
+    const { error } = await call<{ error: { fields: object } }>('POST', '/products/import', 422, {
+      body: new FileUpload('text', 'note.txt', 'text/plain'),
+    })
+    expect(error.fields).toHaveProperty('file')
+  })
+
+  it('manages roles and users, and protects the ones in use', async () => {
+    const roleBody = { name: `Role ${run}`, description: null, permissions: ['products.view'] }
+    const { data: role } = await call<{ data: Role }>('POST', '/roles', 201, { body: roleBody })
+    const userBody = {
+      name: `User ${run}`,
+      email: `${run}@example.test`,
+      status: 'active',
+      role_ids: [role.id],
+      password: null,
+    }
+    const { data: user } = await call<{ data: User }>('POST', '/users', 201, { body: userBody })
+    expect(user.roles).toEqual([{ id: role.id, name: role.name }])
+    const taken = await call<{ error: { fields: object } }>('POST', '/users', 422, { body: userBody })
+    expect(taken.error.fields).toHaveProperty('email')
+
+    const roleUrl = { template: '/roles/{id}' }
+    await call('DELETE', `/roles/${role.id}`, 409, roleUrl)
+    await call('PUT', `/users/${user.id}`, 200, {
+      template: '/users/{id}',
+      body: { ...userBody, status: 'locked' },
+    })
+    await call('DELETE', `/users/${user.id}`, 204, { template: '/users/{id}' })
+    await call('PUT', `/roles/${role.id}`, 200, { ...roleUrl, body: { ...roleBody, permissions: [] } })
+    await call('DELETE', `/roles/${role.id}`, 204, roleUrl)
+  })
+
+  it('cannot change a system role, nor lock or delete itself', async () => {
+    const { data: roles } = await call<{ data: Role[] }>('GET', '/roles', 200)
+    const system = roles.find((role) => role.is_system)
+    expect(system).toBeDefined()
+    await call('DELETE', `/roles/${system?.id}`, 409, { template: '/roles/{id}' })
+    await call('DELETE', `/users/${me.id}`, 409, { template: '/users/{id}' })
+    const body = { name: me.name, email: me.email, status: 'locked', role_ids: [system?.id], password: null }
+    await call('PUT', `/users/${me.id}`, 409, { template: '/users/{id}', body })
+  })
+
+  it('reads its notifications', async () => {
+    await call('GET', '/notifications', 200)
+    await call('POST', '/notifications/read-all', 204)
+    expect((await call<{ unread: number }>('GET', '/notifications', 200)).unread).toBe(0)
+  })
+})
+
+describe('after signing out', () => {
+  it('is a guest again', () => call('GET', '/auth/me', 401))
+})

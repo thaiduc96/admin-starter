@@ -1,0 +1,25 @@
+import i18n from '@/app/i18n'
+
+const locale = () => (i18n.language === 'en' ? 'en-GB' : 'vi-VN')
+
+export const formatNumber = (value: number) => new Intl.NumberFormat(locale()).format(value)
+
+export const formatMoney = (dong: number) =>
+  new Intl.NumberFormat(locale(), { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(
+    dong,
+  )
+
+export const formatDate = (iso: string) =>
+  new Intl.DateTimeFormat(locale(), { dateStyle: 'short' }).format(new Date(iso))
+
+export const formatDateTime = (iso: string) =>
+  new Intl.DateTimeFormat(locale(), { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso))
+
+/** "2026-12-22" for the local calendar day, the form the API takes dates in. */
+export const toIsoDay = (date: Date) =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-')
+
+/** A calendar day from the API. `new Date('2026-12-22')` would be midnight UTC, another day in some zones. */
+export const fromIsoDay = (day: string) => new Date(`${day}T00:00:00`)

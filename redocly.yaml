@@ -1,0 +1,6 @@
+extends: [recommended]
+rules:
+  # `default` on every operation already documents the 4xx answers.
+  operation-4xx-response: off
+  # /products/bulk-delete next to /products/{id}: they take different methods.
+  no-ambiguous-paths: off

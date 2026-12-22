@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc", "jsx-a11y"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/only-export-components": "off",
+    "react/no-unstable-nested-components": ["error", { "allowAsProps": true }],
+    "jsx-a11y/no-autofocus": "off"
+  },
+  "ignorePatterns": ["src/components/ui", "src/hooks/use-mobile.ts", "src/api/schema.d.ts", "public", "dist"]
+}

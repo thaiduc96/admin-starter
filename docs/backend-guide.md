@@ -1,0 +1,113 @@
+# Viết backend cho template
+
+Backend dùng ngôn ngữ nào cũng được, miễn trả lời đúng `contract/openapi.yaml`. File đó ghi từng endpoint, còn trang này ghi các quy tắc chung mà OpenAPI không diễn tả hết. API giả lập trong `src/mocks/handlers.ts` tuân theo cùng quy tắc, có thể đọc làm mẫu.
+
+Phần lớn ngôn ngữ có công cụ sinh code từ OpenAPI: `oapi-codegen` (Go), `openapi-generator` (Rust, Ruby, PHP và nhiều ngôn ngữ khác).
+
+## Địa chỉ và phiên đăng nhập
+
+- Mọi endpoint nằm dưới `/api/v1`, **cùng tên miền** với giao diện. Nhờ vậy không cần CORS.
+- Đăng nhập xong, backend đặt cookie phiên `HttpOnly; Secure; SameSite=Lax`. Tên cookie tùy backend. Không trả token cho JavaScript.
+- Cấp mã phiên mới khi đăng nhập, hủy phiên phía máy chủ khi đăng xuất.
+- Khi tài khoản bị khóa hoặc bị xóa, các phiên đang mở của tài khoản đó phải hết hiệu lực.
+- Giới hạn số lần đăng nhập sai và trả `429`.
+- `/auth/config` cho trang đăng nhập biết cần hiện cách đăng nhập nào.
+
+### Chống CSRF
+
+Giao diện gửi header `X-Requested-With: XMLHttpRequest` trong mọi request. Backend phải trả `403` cho mọi `POST`, `PUT`, `PATCH`, `DELETE` thiếu header này. Trang web khác không gửi được header riêng nếu backend không bật CORS cho nó, nên đừng bật CORS kèm cookie.
+
+### Đăng nhập Microsoft
+
+1. Trình duyệt mở `GET /auth/microsoft/redirect?return_to=/products`.
+2. Backend chạy luồng OAuth (có `state` và PKCE), kiểm tra tài khoản có trong hệ thống, rồi đặt cookie phiên.
+3. Backend đưa trình duyệt về `return_to`. Chỉ nhận đường dẫn nội bộ: bắt đầu bằng một dấu `/`, ký tự tiếp theo không phải `/` hay `\`.
+4. Nếu từ chối, đưa về `/login?error=<mã>`.
+
+`return_to` không chứa thư mục gốc của ứng dụng. Nếu giao diện chạy dưới `/quan-tri/`, backend tự thêm phần đó vào trước.
+
+## Dữ liệu
+
+- JSON, tên trường kiểu `snake_case`.
+- `id` luôn là chuỗi, kể cả khi trong cơ sở dữ liệu là số.
+- Thời điểm theo ISO 8601 có múi giờ (`2026-12-22T07:30:00Z`). Ngày là `2026-12-22`.
+- Tiền là số nguyên, đơn vị đồng.
+- Trường không có giá trị trả `null`, không bỏ trường.
+- Một bản ghi: `{ "data": { ... } }`. Tạo mới trả `201`, xóa trả `204` không có nội dung.
+
+## Danh sách
+
+```text
+GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
+```
+
+```json
+{ "data": [], "meta": { "page": 2, "per_page": 20, "total": 128 } }
+```
+
+- `page` bắt đầu từ 1. Trang vượt quá cuối trả `data` rỗng, không trả lỗi.
+- `per_page` mặc định 20, tối đa 100.
+- `sort` là tên trường, thêm `-` ở đầu để giảm dần. Chỉ cho sắp theo danh sách trường đã định, trường lạ thì bỏ qua. **Không ghép giá trị này thẳng vào SQL.**
+- Thêm `id` làm tiêu chí sắp xếp cuối để các dòng không nhảy trang khi trùng giá trị.
+- `q` nên tìm được cả khi gõ không dấu (`quat` ra `Quạt`). Với PostgreSQL, dùng extension `unaccent`.
+- `created_from` và `created_to` tính cả hai đầu, theo giờ Việt Nam.
+
+## Lỗi
+
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "Dữ liệu chưa hợp lệ.",
+    "fields": { "sku": ["Mã SKU này đã có."] }
+  }
+}
+```
+
+| HTTP | `code`              | Khi nào                                                                  |
+| ---- | ------------------- | ------------------------------------------------------------------------ |
+| 401  | `unauthenticated`   | Chưa đăng nhập hoặc hết phiên. Giao diện tự về trang đăng nhập           |
+| 403  | `forbidden`         | Không có quyền, hoặc thiếu header CSRF                                   |
+| 404  | `not_found`         | Không có bản ghi                                                         |
+| 409  | `conflict`          | Trạng thái hiện tại không cho phép, ví dụ xóa vai trò đang có người dùng |
+| 422  | `validation_failed` | Dữ liệu gửi lên sai                                                      |
+| 429  | `too_many_requests` | Thử quá nhiều lần                                                        |
+| 500  | `server_error`      | Lỗi máy chủ. Không trả chi tiết kỹ thuật                                 |
+
+- `message` và `fields` hiện thẳng cho người dùng, nên viết theo ngôn ngữ trong `Accept-Language` (`vi` hoặc `en`).
+- Khóa trong `fields` trùng tên trường đã gửi, để giao diện đặt lỗi đúng ô nhập.
+- Trả mọi trường sai trong một lần.
+
+## Quyền
+
+- Tên quyền có dạng `<đối tượng>.<việc>`, danh sách đầy đủ ở schema `Permission`.
+- Một người có thể có nhiều vai trò, quyền là hợp của các vai trò đó.
+- `GET /auth/me` trả danh sách quyền để giao diện ẩn nút. **Backend vẫn phải tự kiểm tra quyền ở mọi endpoint**, vì ẩn nút không ngăn được ai.
+- Vai trò `is_system` không sửa, không xóa được (`409`).
+- Không ai tự khóa hoặc tự xóa được chính mình (`409`).
+
+## File, nhập và xuất
+
+- `POST /files` nhận file, trả `id` và `url`. Bản ghi giữ file bằng `image_id`.
+- Kiểm tra loại file theo nội dung, không theo đuôi file. Không nhận SVG, vì SVG chạy được mã.
+- Nên dọn các file đã tải lên mà không bản ghi nào dùng.
+- Nhập và xuất trả `202` kèm một `Transfer` ở trạng thái `queued`, rồi chạy trong hàng đợi. Giao diện tự hỏi lại tiến độ.
+- Dòng lỗi khi nhập không làm hỏng các dòng khác: đếm vào `failed` và ghi lý do vào `errors` (tối đa 100 dòng).
+- Khi xuất, ô bắt đầu bằng `=`, `+`, `-`, `@` phải được ghi dạng chữ, để Excel không chạy như công thức.
+- `/transfers/{id}/download` trả file với `Content-Disposition: attachment`.
+
+## Nhật ký thao tác
+
+Ghi lại khi thêm, sửa, xóa, nhập, xuất và đăng nhập. `changes` chỉ gồm trường đã đổi. Không bao giờ ghi mật khẩu.
+
+## Kiểm tra backend
+
+```bash
+API_URL=http://127.0.0.1:8000/api/v1 \
+API_EMAIL=admin@example.test API_PASSWORD=... \
+npm run test:contract
+```
+
+Bộ test gọi API thật và đối chiếu từng câu trả lời với hợp đồng. Nó **tạo và xóa dữ liệu**, nên chỉ chạy với cơ sở dữ liệu thử nghiệm. Tài khoản dùng để chạy cần có đủ quyền. Nếu cookie phiên có `Secure`, bộ test vẫn gửi được qua `http`.
+
+Nên chạy lệnh này trong CI của backend. Bộ test chưa kiểm tra luồng đăng nhập Microsoft, giới hạn số lần đăng nhập sai và việc hủy phiên khi khóa tài khoản; backend cần tự test ba phần đó.
