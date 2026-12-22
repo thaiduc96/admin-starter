@@ -10,13 +10,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { useDiscardQuestion, useUnsavedChangesGuard } from './unsaved-changes'
+import type { UnsavedChangesGuard } from './unsaved-changes'
 
 interface FormSheetProps {
   title: string
   description?: string
-  /** Asks before closing when true. */
-  isDirty: boolean
+  /** From useUnsavedChangesGuard. After a save, close with `guard.leave(onClose)`. */
+  guard: UnsavedChangesGuard
   isSubmitting: boolean
   error?: string
   readOnly?: boolean
@@ -29,7 +29,7 @@ interface FormSheetProps {
 export function FormSheet({
   title,
   description,
-  isDirty,
+  guard,
   isSubmitting,
   error,
   readOnly = false,
@@ -38,16 +38,12 @@ export function FormSheet({
   children,
 }: FormSheetProps) {
   const { t } = useTranslation()
-  const mayDiscard = useDiscardQuestion()
-  useUnsavedChangesGuard(isDirty)
   const formId = useId()
 
-  const requestClose = async () => {
-    if (!isDirty || (await mayDiscard())) onClose()
-  }
+  const requestClose = () => void guard.requestLeave(onClose)
 
   return (
-    <Sheet open onOpenChange={(open) => !open && void requestClose()}>
+    <Sheet open onOpenChange={(open) => !open && requestClose()}>
       <SheetContent
         className="w-full gap-0 bg-card sm:max-w-xl"
         {...(!description && { 'aria-describedby': undefined })}
@@ -70,7 +66,7 @@ export function FormSheet({
           {children}
         </form>
         <SheetFooter className="flex-row justify-end border-t px-6 py-3">
-          <Button variant="outline" onClick={() => void requestClose()}>
+          <Button variant="outline" disabled={isSubmitting} onClick={requestClose}>
             {readOnly ? t('common.close') : t('common.cancel')}
           </Button>
           {!readOnly && (

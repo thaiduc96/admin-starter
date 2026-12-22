@@ -60,7 +60,8 @@ export function useSaveProduct(id: string | undefined) {
   })
 }
 
-export function useDeleteProducts() {
+/** `onDeleted` hears of each batch, so a failure halfway does not leave deleted products selected. */
+export function useDeleteProducts(onDeleted: (ids: string[]) => void) {
   const refresh = useRefresh()
   return useMutation({
     mutationFn: async (ids: string[]) => {
@@ -68,6 +69,7 @@ export function useDeleteProducts() {
       for (let start = 0; start < ids.length; start += DELETE_AT_ONCE) {
         const batch = ids.slice(start, start + DELETE_AT_ONCE)
         deleted += (await unwrap(api.POST('/products/bulk-delete', { body: { ids: batch } }))).deleted
+        onDeleted(batch)
       }
       return { deleted }
     },

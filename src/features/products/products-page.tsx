@@ -1,7 +1,7 @@
 import { getRouteApi } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import { DownloadIcon, ImageIcon, PencilIcon, PlusIcon, Trash2Icon, UploadIcon } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { Product } from '@/api/types'
@@ -103,22 +103,13 @@ const productColumns = (t: TFunction): Column<Product>[] => [
 ]
 
 /** The form named by `?form=`, so a link can open it and the back button closes it. */
-function ProductFormFromAddress({
-  form,
-  onClose,
-  onMissing,
-}: {
-  form: string | undefined
-  onClose: () => void
-  /** Replaces the address, so the back button does not return to a product that is gone. */
-  onMissing: () => void
-}) {
+function ProductFormFromAddress({ form, onClose }: { form: string | undefined; onClose: () => void }) {
   const isNew = form === 'new'
   const canCreate = useCan('products.create')
   const canUpdate = useCan('products.update')
   const { data: product, error } = useProduct(isNew || !canUpdate ? undefined : form)
 
-  useCloseOnError(error, onMissing)
+  useCloseOnError(error, onClose)
 
   if (isNew) return canCreate ? <ProductForm onClose={onClose} /> : null
   return product && form ? <ProductForm key={product.id} product={product} onClose={onClose} /> : null
@@ -131,24 +122,23 @@ export function ProductsPage() {
   const update = useListSearchUpdate<ProductSearch>()
   const confirm = useConfirm()
   const query = useProducts(search)
-  const remove = useDeleteProducts()
   const exportProducts = useExportProducts()
   const viewTransfers = useViewTransfers()
   const [selected, setSelected] = useState(NOTHING)
+  const remove = useDeleteProducts((gone) =>
+    setSelected((previous) => new Set([...previous].filter((id) => !gone.includes(id)))),
+  )
   const [isImporting, setIsImporting] = useState(false)
   const canUpdate = useCan('products.update')
   const canDelete = useCan('products.delete')
   const columns = useMemo(() => productColumns(t), [t])
 
-  const { openForm, closeForm, dropForm } = useMemo(() => {
-    const setForm = (next: string | undefined, replace = false) =>
-      void navigate({ search: (previous) => ({ ...previous, form: next }), replace })
-    return {
-      openForm: (next: string) => setForm(next),
-      closeForm: () => setForm(undefined),
-      dropForm: () => setForm(undefined, true),
-    }
-  }, [navigate])
+  const openForm = (next: string) => void navigate({ search: (previous) => ({ ...previous, form: next }) })
+  // Replaces the address, so the back button does not open the form again.
+  const closeForm = useCallback(
+    () => void navigate({ search: (previous) => ({ ...previous, form: undefined }), replace: true }),
+    [navigate],
+  )
 
   const deleteProducts = async (ids: string[]) => {
     const question = {
@@ -158,10 +148,7 @@ export function ProductsPage() {
     }
     if (!(await confirm(question))) return
     remove.mutate(ids, {
-      onSuccess: ({ deleted }) => {
-        toast.success(t('products.deleted', { count: deleted }))
-        setSelected(new Set([...selected].filter((id) => !ids.includes(id))))
-      },
+      onSuccess: ({ deleted }) => toast.success(t('products.deleted', { count: deleted })),
     })
   }
 
@@ -270,7 +257,7 @@ export function ProductsPage() {
         }
       />
 
-      <ProductFormFromAddress form={form} onClose={closeForm} onMissing={dropForm} />
+      <ProductFormFromAddress form={form} onClose={closeForm} />
       {isImporting && <ImportDialog onClose={() => setIsImporting(false)} />}
     </>
   )

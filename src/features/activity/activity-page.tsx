@@ -106,7 +106,7 @@ function ActivityDetail({ entry, onClose }: { entry: Activity; onClose: () => vo
 }
 
 /** The entry named by `?entry=`: from the page that is on screen, or else from the server. */
-function useEntryFromAddress(id: string | undefined, listed: Activity[] | undefined, onMissing: () => void) {
+function useEntryFromAddress(id: string | undefined, listed: Activity[] | undefined, onClose: () => void) {
   const fromList = listed?.find((entry) => entry.id === id)
   const { data, error } = useQuery({
     queryKey: ['activity', 'entry', id],
@@ -114,7 +114,7 @@ function useEntryFromAddress(id: string | undefined, listed: Activity[] | undefi
     queryFn: async () =>
       (await unwrap(api.GET('/activity/{id}', { params: { path: { id: id ?? '' } } }))).data,
   })
-  useCloseOnError(error, onMissing)
+  useCloseOnError(error, onClose)
   return id === undefined ? undefined : (fromList ?? data)
 }
 
@@ -123,20 +123,19 @@ export function ActivityPage() {
   const { entry: entryId, ...search } = route.useSearch()
   const navigate = route.useNavigate()
   const update = useListSearchUpdate<ActivitySearch>()
-  const setEntry = useCallback(
-    (id: string | undefined, replace = false) =>
-      void navigate({ search: (previous) => ({ ...previous, entry: id }), replace }),
+  const openEntry = (id: string) => void navigate({ search: (previous) => ({ ...previous, entry: id }) })
+  // Replaces the address, so the back button does not open the details again.
+  const closeEntry = useCallback(
+    () => void navigate({ search: (previous) => ({ ...previous, entry: undefined }), replace: true }),
     [navigate],
   )
-  const closeEntry = useCallback(() => setEntry(undefined), [setEntry])
-  const dropEntry = useCallback(() => setEntry(undefined, true), [setEntry])
   const columns = useMemo(() => activityColumns(t), [t])
   const query = useQuery({
     queryKey: ['activity', search],
     queryFn: () => unwrap(api.GET('/activity', { params: { query: search } })),
     placeholderData: keepPreviousData,
   })
-  const entry = useEntryFromAddress(entryId, query.data?.data, dropEntry)
+  const entry = useEntryFromAddress(entryId, query.data?.data, closeEntry)
 
   return (
     <>
@@ -166,7 +165,7 @@ export function ActivityPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setEntry(row.id)}
+            onClick={() => openEntry(row.id)}
             aria-label={`${t('activity.detail')}: ${row.subject_label}`}
           >
             {t('activity.detail')}

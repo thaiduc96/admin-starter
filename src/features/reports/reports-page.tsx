@@ -55,7 +55,7 @@ const shareOf = (row: Row, report: ProductReport) =>
 
 const formatShare = (share: number) => `${formatNumber(Math.round(share * 1000) / 10)}%`
 
-function exportReport(t: TFunction, report: ProductReport) {
+function exportReport(t: TFunction, report: ProductReport, period: string) {
   const figures = (row: ProductReport['totals']) => [
     row.products,
     row.out_of_stock,
@@ -63,6 +63,7 @@ function exportReport(t: TFunction, report: ProductReport) {
     row.stock_value,
   ]
   downloadCsv(`${t('reports.fileName')}-${toIsoDay(new Date())}.csv`, [
+    [t('reports.title'), period],
     [
       t(`reports.groups.${report.group_by}`),
       t('reports.products'),
@@ -177,21 +178,29 @@ export function ReportsPage() {
   const { data: report, error, isPlaceholderData, refetch } = useProductReport(search)
   const update = (patch: ReportSearch) =>
     void navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true })
+  const period = periodLabel(t, search)
+  // While the figures of a new filter load, the ones on screen still belong to the old one.
+  const isCurrent = report !== undefined && !isPlaceholderData
   const hasPeriod = Boolean(search.created_from ?? search.created_to)
 
   return (
     <>
-      <PageHeader title={t('reports.title')} description={periodLabel(t, search)}>
+      <PageHeader title={t('reports.title')} description={period}>
         <Button
           variant="outline"
           className="print:hidden"
-          disabled={!report}
-          onClick={() => report && exportReport(t, report)}
+          disabled={!isCurrent}
+          onClick={() => report && exportReport(t, report, period)}
         >
           <DownloadIcon />
           {t('reports.exportCsv')}
         </Button>
-        <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
+        <Button
+          variant="outline"
+          className="print:hidden"
+          disabled={!isCurrent}
+          onClick={() => window.print()}
+        >
           <PrinterIcon />
           {t('reports.print')}
         </Button>

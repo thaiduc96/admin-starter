@@ -12,6 +12,7 @@ import { THEMES, useTheme, type Theme } from '@/app/theme'
 import { Field } from '@/components/form/field'
 import { PasswordInput } from '@/components/form/password-input'
 import { showServerErrors } from '@/components/form/server-errors'
+import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,9 +39,13 @@ function ProfileForm() {
       .max(100, t('validation.maxLength', { max: 100 })),
   })
   const form = useForm({ resolver: zodResolver(schema), values: { name: me.name } })
+  useUnsavedChangesGuard({ isDirty: form.formState.isDirty, isSaving: update.isPending })
   const submit = form.handleSubmit((body) =>
     update.mutate(body, {
-      onSuccess: () => toast.success(t('common.saved')),
+      onSuccess: ({ data }) => {
+        form.reset({ name: data.name })
+        toast.success(t('common.saved'))
+      },
       onError: (error) => showServerErrors(error, form.setError, ['name']),
     }),
   )
@@ -81,7 +86,7 @@ function PasswordForm() {
     resolver: zodResolver(schema),
     defaultValues: { current_password: '', password: '', confirmation: '' },
   })
-  const { errors } = form.formState
+  const { errors, isDirty } = form.formState
   const change = useMutation({
     meta: { showsFieldErrors: true },
     mutationFn: ({ current_password, password }: z.infer<typeof schema>) =>
@@ -92,6 +97,7 @@ function PasswordForm() {
     },
     onError: (error) => showServerErrors(error, form.setError, ['current_password', 'password']),
   })
+  useUnsavedChangesGuard({ isDirty, isSaving: change.isPending })
   return (
     <form
       noValidate
@@ -175,13 +181,12 @@ export function SettingsPage() {
   const { t } = useTranslation()
   const { tab = 'profile' } = route.useSearch()
   const navigate = route.useNavigate()
+  const showTab = (next: SettingsTab) =>
+    void navigate({ search: { tab: next === 'profile' ? undefined : next }, replace: true })
   return (
     <>
       <PageHeader title={t('settings.title')} description={t('settings.subtitle')} />
-      <Tabs
-        value={tab}
-        onValueChange={(value) => void navigate({ search: { tab: value as SettingsTab }, replace: true })}
-      >
+      <Tabs value={tab} onValueChange={(value) => showTab(value as SettingsTab)}>
         <TabsList className="mb-2">
           <TabsTrigger value="profile">{t('settings.profile')}</TabsTrigger>
           <TabsTrigger value="appearance">{t('settings.appearance')}</TabsTrigger>

@@ -70,10 +70,7 @@ function RoleRow({ role, canManage, onOpen, onDelete }: RoleRowProps) {
 
 const route = getRouteApi('/app/roles')
 
-/**
- * The role named by `?form=`. When it is not there (any more), `onMissing` must replace the address, or the
- * back button returns to it and is thrown out again.
- */
+/** The role named by `?form=`; closes the form when the role is not there (any more). */
 function useRoleFromAddress(roles: Role[] | undefined, form: string | undefined, onMissing: () => void) {
   const { t } = useTranslation()
   const role = roles?.find(({ id }) => id === form)
@@ -92,9 +89,9 @@ export function RolesPage() {
   const { form } = route.useSearch()
   const navigate = route.useNavigate()
   const openForm = (next: string) => void navigate({ search: { form: next } })
-  const closeForm = useCallback(() => void navigate({ search: {} }), [navigate])
-  const dropForm = useCallback(() => void navigate({ search: {}, replace: true }), [navigate])
-  const openRole = useRoleFromAddress(roles, form, dropForm)
+  // Replaces the address, so the back button does not open the form again.
+  const closeForm = useCallback(() => void navigate({ search: {}, replace: true }), [navigate])
+  const openRole = useRoleFromAddress(roles, form, closeForm)
   const canManage = useCan('roles.manage')
   const confirm = useConfirm()
   const remove = useDeleteRole()

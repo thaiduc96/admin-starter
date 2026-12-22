@@ -51,7 +51,8 @@ Ví dụ thêm màn hình "Đơn hàng" (`orders`), chép từ màn hình mẫu 
 Khi chạy `npm run dev`, mục "Thư viện giao diện" (`/ui-kit`) trong menu cho xem các thành phần. Dùng lại trước khi viết mới:
 
 - `DataTable`, `SelectFilter`, `PeriodFilter`, `RowMenu`: danh sách
-- `FormPage`, `FormSection`, `useUnsavedChangesGuard`: form cả trang, hỏi lại khi rời đi mà chưa lưu
+- `FormPage`, `FormSection`: form cả trang
+- `useUnsavedChangesGuard`: mọi form đều gọi, để hỏi lại khi rời đi mà chưa lưu. Lưu xong thì rời đi bằng `leave(...)`. Ngăn kéo phải mở bằng `?form=` trên địa chỉ
 - `FormSheet`, `Field`, `ImageField`, `FileDrop`: form. Lỗi từ máy chủ tự vào đúng ô, đóng form khi chưa lưu sẽ hỏi lại
 - `useConfirm`: hỏi trước khi làm việc không lấy lại được
 - `Can`, `useCan`: ẩn theo quyền

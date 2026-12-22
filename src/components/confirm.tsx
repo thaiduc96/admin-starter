@@ -10,7 +10,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { buttonVariants } from '@/components/ui/button'
 
 interface Question {
   title: string
@@ -55,10 +54,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: 'destructive' })}
-              onClick={() => close(true)}
-            >
+            <AlertDialogAction variant="destructive" onClick={() => close(true)}>
               {question?.confirmLabel}
             </AlertDialogAction>
           </AlertDialogFooter>

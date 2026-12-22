@@ -24,6 +24,7 @@ npx vitest run src/test/app.test.tsx -t "permissions"
 
 ## Gotchas
 
+- Every form calls `useUnsavedChangesGuard` and leaves with `leave(...)` after a save. It tells the open form by the path, `?form=` and `?tab=`.
 - A mutation behind a form sets `meta: { showsFieldErrors: true }`; without it a 422 also shows as a toast.
 - `public/theme.js` paints the theme before the app loads (the CSP forbids an inline script). Keep it in step with `src/app/theme.tsx`.
 - `src/main.tsx` tests `import.meta.env.VITE_API_MOCK` literally so the build can drop the mock. Going through `config` would ship it.

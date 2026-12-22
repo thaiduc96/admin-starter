@@ -47,8 +47,14 @@ export function FormPage({
       )}
       <div className="@container divide-y rounded-lg border bg-card">{children}</div>
       <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
-        <Button asChild variant="outline">
-          <Link to={backTo}>{t('common.cancel')}</Link>
+        <Button
+          asChild
+          variant="outline"
+          className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+        >
+          <Link to={backTo} disabled={isSubmitting}>
+            {t('common.cancel')}
+          </Link>
         </Button>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting && <Loader2Icon className="animate-spin" />}

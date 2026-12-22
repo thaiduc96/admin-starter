@@ -9,6 +9,7 @@ import { Field } from '@/components/form/field'
 import { FormSheet } from '@/components/form/form-sheet'
 import { ImageField } from '@/components/form/image-field'
 import { showServerErrors } from '@/components/form/server-errors'
+import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
@@ -75,12 +76,13 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
     defaultValues: product ? toValues(product) : EMPTY,
   })
   const { errors, isDirty } = form.formState
+  const guard = useUnsavedChangesGuard({ isDirty, isSaving: save.isPending })
 
   const submit = form.handleSubmit((values) =>
     save.mutate(toInput(values), {
       onSuccess: () => {
         toast.success(product ? t('products.updated') : t('products.created'))
-        onClose()
+        guard.leave(onClose)
       },
       onError: (error) => showServerErrors(error, form.setError, FIELDS, { image_id: 'image' }),
     }),
@@ -90,7 +92,7 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
     <FormSheet
       title={product ? t('products.edit') : t('products.create')}
       description={product && `${product.sku} · ${product.name}`}
-      isDirty={isDirty}
+      guard={guard}
       isSubmitting={save.isPending}
       error={errors.root?.message}
       onSubmit={(event) => void submit(event)}

@@ -69,7 +69,7 @@ function UserForm({ user }: { user?: User }) {
     },
   })
   const { errors, isDirty } = form.formState
-  const leave = useUnsavedChangesGuard(isDirty)
+  const { leave } = useUnsavedChangesGuard({ isDirty, isSaving: save.isPending })
 
   const submit = form.handleSubmit(({ isActive, password, ...values }) =>
     save.mutate(
