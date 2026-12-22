@@ -60,7 +60,7 @@ VITE_API_MOCK=false
 API_PROXY_TARGET=http://127.0.0.1:8000
 ```
 
-Plain `.env.local` is not enough: Vite gives `.env.development`, which turns the mock API on, priority over it.
+`.env.local` is not enough here: `.env.development` turns the mock API on, and Vite gives it priority.
 
 Restart `npm run dev`. The dev server now forwards every `/api` request to that backend. The browser sees a single origin, as in production, so session cookies work without CORS.
 
@@ -77,7 +77,7 @@ npm run test:contract
 
 ## Configuration
 
-The defaults are in `.env`. Override them in `.env.local` or in the build environment.
+The defaults are in `.env`. Override them in `.env.local` or in the build environment. A Docker build ignores `.env.local` and accepts only `VITE_APP_NAME` and `VITE_ACCENT_COLOR`, as build arguments; change the others in `.env`.
 
 | Variable            | Default         | Purpose                                                                |
 | ------------------- | --------------- | ---------------------------------------------------------------------- |
@@ -92,15 +92,15 @@ The defaults are in `.env`. Override them in `.env.local` or in the build enviro
 
 ## Commands
 
-| Command                 | What it does                                                                |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `npm run dev`           | Start the development server                                                |
-| `npm run build`         | Check types and build for production into `dist/`                           |
-| `npm run check`         | Check formatting, lint, contract and types, then run the tests; CI does too |
-| `npm run format`        | Fix formatting                                                              |
-| `npm test`              | Run all tests, with the contract tests against the mock API                 |
-| `npm run test:contract` | Run only the contract tests, against the mock API or a real backend         |
-| `npm run api:types`     | Regenerate `src/api/schema.d.ts` after changing the contract                |
+| Command                 | What it does                                                               |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `npm run dev`           | Start the development server                                               |
+| `npm run build`         | Check types and build for production into `dist/`                          |
+| `npm run check`         | Check formatting, lint, contract and types, then run the tests, as CI does |
+| `npm run format`        | Fix formatting                                                             |
+| `npm test`              | Run all tests, with the contract tests against the mock API                |
+| `npm run test:contract` | Run only the contract tests, against the mock API or a real backend        |
+| `npm run api:types`     | Regenerate `src/api/schema.d.ts` after changing the contract               |
 
 ## Project structure
 
@@ -113,7 +113,10 @@ src/api/           API client and the types generated from the contract
 src/app/           router, authentication, permissions, navigation, theme, i18n
 src/components/    shared components (ui/ holds shadcn/ui)
 src/features/      one folder per screen
+src/hooks/         shared React hooks
+src/lib/           helpers: colours, CSV, formatting
 src/locales/       Vietnamese and English text
 src/mocks/         mock API
+src/styles/        global styles and colour tokens
 src/test/          app tests
 ```
