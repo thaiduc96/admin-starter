@@ -8,16 +8,21 @@ interface ModalProps {
   description: string
   /** Without it, the dialog stays until what is in it closes it. */
   onClose?: () => void
+  onOpenAutoFocus?: (event: Event) => void
   children: ReactNode
 }
 
 /** A dialog in the middle of the page. Mount it when needed; it is open while mounted. */
-export function Modal({ title, description, onClose, children }: ModalProps) {
+export function Modal({ title, description, onClose, onOpenAutoFocus, children }: ModalProps) {
   const returnFocus = useReturnFocus()
   return (
     <Dialog open onOpenChange={(open) => !open && onClose?.()}>
       <DialogContent
-        {...returnFocus}
+        onOpenAutoFocus={(event) => {
+          returnFocus.onOpenAutoFocus()
+          onOpenAutoFocus?.(event)
+        }}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
         className="max-h-[calc(100svh-2rem)] overflow-y-auto"
         showCloseButton={false}
         onInteractOutside={keepOpenForToast}
