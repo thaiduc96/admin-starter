@@ -1,14 +1,6 @@
 import { getRouteApi } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
-import {
-  DownloadIcon,
-  EyeIcon,
-  PackageIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-  UploadIcon,
-} from 'lucide-react'
+import { EyeIcon, PackageIcon, PencilIcon, PlusIcon, Trash2Icon, UploadIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -16,11 +8,14 @@ import type { Product } from '@/api/types'
 import { Can, useCan } from '@/app/auth'
 import { useConfirm } from '@/components/confirm'
 import { DataTable, type Column } from '@/components/data-table/data-table'
+import { ExportMenu, ExportSelectedButton } from '@/components/data-table/export-menu'
 import { CheckFilter, PeriodFilter, SelectFilter } from '@/components/data-table/filters'
 import { NEW_RECORD, useListSearchUpdate, usePanels } from '@/components/data-table/list-search'
+import { MoreFilters } from '@/components/data-table/more-filters'
 import { RecordName } from '@/components/data-table/record-name'
 import { RowMenu } from '@/components/data-table/row-menu'
-import { IDS_AT_ONCE, useSelection } from '@/components/data-table/selection'
+import { useSelection } from '@/components/data-table/selection'
+import { useListExport } from '@/components/data-table/use-list-export'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
@@ -48,6 +43,9 @@ const NO_FILTERS = {
   status: undefined,
   category: undefined,
   out_of_stock: undefined,
+  sku: undefined,
+  description: undefined,
+  id: undefined,
   created_from: undefined,
   created_to: undefined,
 }
@@ -107,6 +105,7 @@ const productColumns = (t: TFunction, onOpen: (id: string) => void): Column<Prod
     hidden: true,
     cell: ({ updated_at }) => formatDate(updated_at),
   },
+  { id: 'id', header: t('common.id'), hidden: true, cell: ({ id }) => id },
 ]
 
 /** The form named by `?form=`, so a link can open it and the back button closes it. */
@@ -162,14 +161,17 @@ export function ProductsPage() {
     })
   }
 
-  const startExport = (wanted: Parameters<typeof exportProducts.mutate>[0]) =>
-    exportProducts.mutate(wanted, {
-      onSuccess: () => toast.success(t('products.exportStarted'), { action: viewTransfers }),
-    })
-  const exportSelected = () => {
-    if (selected.size > IDS_AT_ONCE) toast.error(t('table.tooManyToExport', { count: IDS_AT_ONCE }))
-    else startExport({ ids: [...selected] })
-  }
+  const list = useListExport({
+    search,
+    rows: query.data?.data,
+    selected,
+    isPending: exportProducts.isPending,
+    start: (filters, ids) =>
+      exportProducts.mutate(
+        { ...filters, ids },
+        { onSuccess: () => toast.success(t('products.exportStarted'), { action: viewTransfers }) },
+      ),
+  })
 
   return (
     <>
@@ -181,10 +183,7 @@ export function ProductsPage() {
           </Button>
         </Can>
         <Can permission="products.export">
-          <Button variant="outline" disabled={exportProducts.isPending} onClick={() => startExport(search)}>
-            <DownloadIcon />
-            {t('products.export')}
-          </Button>
+          <ExportMenu list={list} />
         </Can>
         <Can permission="products.create">
           <Button onClick={() => openForm(NEW_RECORD)}>
@@ -229,6 +228,15 @@ export function ProductsPage() {
               isOn={search.out_of_stock === true}
               onChange={(isOn) => update({ out_of_stock: isOn || undefined })}
             />
+            <MoreFilters
+              fields={[
+                { key: 'sku', label: t('products.sku') },
+                { key: 'description', label: t('products.description') },
+                { key: 'id', label: t('common.id') },
+              ]}
+              values={search}
+              onChange={update}
+            />
           </>
         }
         selection={
@@ -238,17 +246,7 @@ export function ProductsPage() {
                 onChange: setSelected,
                 actions: (
                   <>
-                    {canExport && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={exportProducts.isPending}
-                        onClick={exportSelected}
-                      >
-                        <DownloadIcon />
-                        {t('table.exportSelected')}
-                      </Button>
-                    )}
+                    {canExport && <ExportSelectedButton list={list} />}
                     {canDelete && (
                       <Button
                         variant="destructive"

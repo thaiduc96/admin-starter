@@ -24,9 +24,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useFocusAfterRemoval } from '@/lib/use-focus-after-removal'
 import { hasFilters, nextSort, type ListSearch } from './list-search'
 import { TextFilter } from './filters'
 import { Pagination, useLastPageWhenBeyond } from './pagination'
+import { TimesCleared } from './use-typed-filter'
 
 export interface Column<Row> {
   id: string
@@ -198,6 +200,13 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
   const pageIds = rows.map((row) => row.id)
   const selectedOnPage = pageIds.filter((id) => selection?.ids.has(id)).length
 
+  const [timesCleared, setTimesCleared] = useState(0)
+  const clearFilters = () => {
+    setTimesCleared(timesCleared + 1)
+    onClearFilters()
+  }
+  const list = useFocusAfterRemoval<HTMLElement>()
+
   const goToPage = useCallback(
     (page: number) => onSearchChange({ page: page === 1 ? undefined : page } as Partial<Search>),
     [onSearchChange],
@@ -228,7 +237,7 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
     if (isFiltered) {
       return (
         <EmptyState icon={SearchXIcon} title={t('table.noMatch')} hint={t('table.noMatchHint')}>
-          <Button variant="outline" onClick={onClearFilters}>
+          <Button variant="outline" onClick={clearFilters}>
             {t('table.clearFilters')}
           </Button>
         </EmptyState>
@@ -238,22 +247,28 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
   }
 
   return (
-    <section className="overflow-hidden rounded-lg border bg-card" aria-busy={query.isFetching}>
+    <section
+      {...list}
+      className="overflow-hidden rounded-lg border bg-card outline-none"
+      aria-busy={query.isFetching}
+    >
       {selection && selection.ids.size > 0 ? (
         <SelectionBar selection={selection} />
       ) : (
         <div className="flex min-h-13 flex-wrap items-center gap-2 border-b px-4 py-2">
-          {searchPlaceholder && (
-            <TextFilter
-              label={searchPlaceholder}
-              value={search.q}
-              onChange={(q) => onSearchChange({ q } as Partial<Search>)}
-              className="sm:w-64"
-            />
-          )}
-          {filters}
+          <TimesCleared value={timesCleared}>
+            {searchPlaceholder && (
+              <TextFilter
+                label={searchPlaceholder}
+                value={search.q}
+                onChange={(q) => onSearchChange({ q } as Partial<Search>)}
+                className="sm:w-64"
+              />
+            )}
+            {filters}
+          </TimesCleared>
           {isFiltered && (
-            <Button variant="ghost" size="sm" onClick={onClearFilters}>
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
               <XIcon />
               {t('table.clearFilters')}
             </Button>

@@ -1,5 +1,8 @@
 import { useRef } from 'react'
 
+/** Marks the list of a page, which gets the focus when what had it is gone. */
+export const TAKES_FOCUS = 'data-takes-focus'
+
 /** What has the focus now. For an item of a menu that is about to close: the button of that menu. */
 function focusedNow() {
   const focused = document.activeElement
@@ -18,9 +21,16 @@ export function useReturnFocus() {
       opener.current = focusedNow()
     },
     onCloseAutoFocus: (event: Event) => {
-      if (!(opener.current instanceof HTMLElement) || !opener.current.isConnected) return
       event.preventDefault()
-      opener.current.focus()
+      if (opener.current instanceof HTMLElement && opener.current.isConnected) return opener.current.focus()
+      // The drawer under a question may have closed first, and has given the focus back already.
+      if (document.activeElement !== document.body) return
+      // What had the focus may be gone, e.g. with a question or a deleted row. Then the dialog that is still
+      // open is the nearest, or else the list.
+      const openDialogs = document.querySelectorAll<HTMLElement>('[role=dialog][data-state=open]')
+      const nearest =
+        Array.from(openDialogs).at(-1) ?? document.querySelector<HTMLElement>(`[${TAKES_FOCUS}]`)
+      nearest?.focus({ preventScroll: true })
     },
   }
 }

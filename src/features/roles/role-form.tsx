@@ -8,6 +8,7 @@ import type { Permission, Role } from '@/api/types'
 import { Field } from '@/components/form/field'
 import { FormSheet } from '@/components/form/form-sheet'
 import { showServerErrors } from '@/components/form/server-errors'
+import { useStartOver } from '@/components/form/start-over'
 import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
 import { Input } from '@/components/ui/input'
 import { useSaveRole } from './api'
@@ -49,27 +50,31 @@ export function RoleForm({
   })
   const { errors, isDirty } = form.formState
   const guard = useUnsavedChangesGuard({ isDirty, isSaving: save.isPending })
-  const submit = form.handleSubmit(({ description, ...values }) =>
-    save.mutate(
-      { ...values, description: description || null },
-      {
-        onSuccess: () => {
-          toast.success(role ? t('roles.updated') : t('roles.created'))
-          guard.leave(onClose)
+  const restart = useStartOver(form)
+  const submit = (onSaved: () => void) =>
+    form.handleSubmit(({ description, ...values }) =>
+      save.mutate(
+        { ...values, description: description || null },
+        {
+          onSuccess: () => {
+            toast.success(role ? t('roles.updated') : t('roles.created'))
+            onSaved()
+          },
+          onError: (error) => showServerErrors(error, form.setError, ['name', 'description', 'permissions']),
         },
-        onError: (error) => showServerErrors(error, form.setError, ['name', 'description', 'permissions']),
-      },
-    ),
-  )
+      ),
+    )
 
   return (
     <FormSheet
       title={role ? (readOnly ? t('roles.view') : t('roles.edit')) : t('roles.create')}
       guard={guard}
+      restart={restart}
       isSubmitting={save.isPending}
       error={errors.root?.message ?? errors.permissions?.message}
       readOnly={readOnly}
-      onSubmit={(event) => void submit(event)}
+      onSubmit={(event) => void submit(() => guard.leave(onClose))(event)}
+      onSaveAndAdd={role ? undefined : () => void submit(restart.startOver)()}
       onClose={onClose}
     >
       <Field label={t('roles.name')} required error={errors.name?.message}>

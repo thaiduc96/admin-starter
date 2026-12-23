@@ -19,6 +19,9 @@ declare module '@tanstack/react-query' {
 
 const isClientError = (error: Error) => error instanceof ApiError && error.status >= 400 && error.status < 500
 
+const isOutOfDate = (error: Error) =>
+  error instanceof ApiError && (error.status === 404 || error.status === 409)
+
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError(error) {
@@ -35,6 +38,8 @@ export const queryClient = new QueryClient({
         })
         return
       }
+      // The page showed something that is not true any more: a record that is gone or was changed.
+      if (isOutOfDate(error)) void queryClient.invalidateQueries()
       if (mutation.meta?.showsOwnError) return
       if (isRefusal(error) && mutation.meta?.showsFieldErrors) return
       toast.error(reasonOf(error))

@@ -30,7 +30,8 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { downloadCsv } from '@/lib/csv'
-import { formatCompact, formatDay, formatMoney, formatNumber, toIsoDay } from '@/lib/format'
+import { formatCompact, formatMoment, formatMoney, formatNumber, toIsoDay } from '@/lib/format'
+import { useIsOpenPage } from '@/lib/use-is-open-page'
 import { useProductReport } from './api'
 import { REPORT_GROUPS, type ReportSearch } from './search'
 
@@ -44,9 +45,9 @@ const groupLabel = (t: TFunction, { group_by }: ProductReport, group: string) =>
     : t(`products.statuses.${group as ProductStatus}`)
 
 function periodLabel(t: TFunction, { created_from: from, created_to: to }: ReportSearch) {
-  if (from && to) return t('reports.periodBetween', { from: formatDay(from), to: formatDay(to) })
-  if (from) return t('reports.periodFrom', { from: formatDay(from) })
-  return to ? t('reports.periodTo', { to: formatDay(to) }) : t('reports.periodAll')
+  if (from && to) return t('reports.periodBetween', { from: formatMoment(from), to: formatMoment(to) })
+  if (from) return t('reports.periodFrom', { from: formatMoment(from) })
+  return to ? t('reports.periodTo', { to: formatMoment(to) }) : t('reports.periodAll')
 }
 
 const shareOf = (row: Row, report: ProductReport) =>
@@ -175,8 +176,10 @@ export function ReportsPage() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const { data: report, error, isPlaceholderData, refetch } = useProductReport(search)
-  const update = (patch: ReportSearch) =>
-    void navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true })
+  const isOpenPage = useIsOpenPage()
+  const update = (patch: ReportSearch) => {
+    if (isOpenPage()) void navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true })
+  }
   const period = periodLabel(t, search)
   // While the figures of a new filter load, the ones on screen still belong to the old one.
   const isCurrent = report !== undefined && !isPlaceholderData

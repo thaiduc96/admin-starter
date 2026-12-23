@@ -42,7 +42,10 @@ globalThis.ResizeObserver = class {
 
 if (!usesRealBackend) {
   beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
-  afterEach(() => server.resetHandlers())
+  afterEach(() => {
+    server.resetHandlers()
+    server.events.removeAllListeners()
+  })
   afterAll(() => server.close())
 }
 
@@ -52,6 +55,8 @@ afterEach(async () => {
   cleanup()
   vi.restoreAllMocks()
   queryClient.clear()
+  // Messages live outside the page, so the next one would show them again.
+  toast.dismiss()
   localStorage.clear()
   document.documentElement.removeAttribute('style')
   await i18n.changeLanguage('vi')

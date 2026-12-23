@@ -348,6 +348,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The filtered accounts, or a few by id, as a file
+         * @description Permission: users.view. Takes the filters and the order of the list, and has no pages. The file is the
+         *     answer: for a list too long to wait for, copy POST /products/export, which works in the background.
+         */
+        get: operations["exportUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{id}": {
         parameters: {
             query?: never;
@@ -442,6 +463,26 @@ export interface paths {
          * @description Permission: activity.view. Sortable: created_at.
          */
         get: operations["listActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/activity/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The filtered entries of the log, or a few by id, as a file
+         * @description Permission: activity.view. Takes the filters and the order of the list, and has no pages.
+         */
+        get: operations["exportActivity"];
         put?: never;
         post?: never;
         delete?: never;
@@ -549,6 +590,12 @@ export interface components {
             per_page: number;
             total: number;
         };
+        /**
+         * @description A day, or a minute of it, as the clock in Vietnam reads
+         * @example 2026-12-22
+         * @example 2026-12-22T08:30
+         */
+        Moment: string;
         AuthConfig: {
             password: boolean;
             microsoft: boolean;
@@ -748,7 +795,7 @@ export interface components {
             id: string;
             action: components["schemas"]["ActivityAction"];
             /** @enum {string} */
-            subject_type: "product" | "user" | "role" | "session";
+            subject_type: "product" | "user" | "role" | "session" | "activity";
             subject_label: string;
             user: components["schemas"]["UserRef"] | null;
             changes: {
@@ -780,6 +827,15 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description A file for Excel (.csv or .xlsx), named by Content-Disposition */
+        Sheet: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/octet-stream": string;
             };
         };
         /** @description The signed-in account */
@@ -846,9 +902,17 @@ export interface components {
         Sort: string;
         /** @description Free text */
         Search: string;
-        CreatedFrom: string;
+        /** @description Only this record. An id that no record has finds nothing, whatever it looks like. */
+        OnlyId: string;
+        /**
+         * @description Only these records; the filters are then ignored. Repeated for each of them (`ids[]=3&ids[]=8`). Without
+         *     it, everything the filters match.
+         */
+        OnlyIds: string[];
         /** @description Inclusive */
-        CreatedTo: string;
+        CreatedFrom: components["schemas"]["Moment"];
+        /** @description Inclusive: the whole of that day, or of that minute */
+        CreatedTo: components["schemas"]["Moment"];
     };
     requestBodies: never;
     headers: never;
@@ -1018,8 +1082,9 @@ export interface operations {
         parameters: {
             query?: {
                 group_by?: components["schemas"]["ProductReportGroup"];
-                created_from?: components["parameters"]["CreatedFrom"];
                 /** @description Inclusive */
+                created_from?: components["parameters"]["CreatedFrom"];
+                /** @description Inclusive: the whole of that day, or of that minute */
                 created_to?: components["parameters"]["CreatedTo"];
             };
             header?: never;
@@ -1054,8 +1119,15 @@ export interface operations {
                 category?: components["schemas"]["ProductCategory"];
                 /** @description true keeps only the products with a stock of 0 */
                 out_of_stock?: boolean;
-                created_from?: components["parameters"]["CreatedFrom"];
+                /** @description Part of the sku */
+                sku?: string;
+                /** @description Part of the description */
+                description?: string;
+                /** @description Only this record. An id that no record has finds nothing, whatever it looks like. */
+                id?: components["parameters"]["OnlyId"];
                 /** @description Inclusive */
+                created_from?: components["parameters"]["CreatedFrom"];
+                /** @description Inclusive: the whole of that day, or of that minute */
                 created_to?: components["parameters"]["CreatedTo"];
             };
             header?: never;
@@ -1214,14 +1286,17 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The order of the rows, as in the list */
+                    sort?: string;
                     q?: string;
                     status?: components["schemas"]["ProductStatus"];
                     category?: components["schemas"]["ProductCategory"];
                     out_of_stock?: boolean;
-                    /** Format: date */
-                    created_from?: string;
-                    /** Format: date */
-                    created_to?: string;
+                    sku?: string;
+                    description?: string;
+                    id?: string;
+                    created_from?: components["schemas"]["Moment"];
+                    created_to?: components["schemas"]["Moment"];
                     /** @description Only these products; the filters are then ignored */
                     ids?: string[];
                 };
@@ -1328,6 +1403,10 @@ export interface operations {
                 q?: components["parameters"]["Search"];
                 role_id?: string;
                 status?: components["schemas"]["UserStatus"];
+                /** @description Part of the address */
+                email?: string;
+                /** @description Only this record. An id that no record has finds nothing, whatever it looks like. */
+                id?: components["parameters"]["OnlyId"];
             };
             header?: never;
             path?: never;
@@ -1365,6 +1444,36 @@ export interface operations {
         responses: {
             201: components["responses"]["User"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    exportUsers: {
+        parameters: {
+            query?: {
+                /** @description A field name; a leading minus sorts descending. An unknown field is ignored. */
+                sort?: components["parameters"]["Sort"];
+                /** @description Free text */
+                q?: components["parameters"]["Search"];
+                role_id?: string;
+                status?: components["schemas"]["UserStatus"];
+                /** @description Part of the address */
+                email?: string;
+                /** @description Only this record. An id that no record has finds nothing, whatever it looks like. */
+                id?: components["parameters"]["OnlyId"];
+                /**
+                 * @description Only these records; the filters are then ignored. Repeated for each of them (`ids[]=3&ids[]=8`). Without
+                 *     it, everything the filters match.
+                 */
+                "ids[]"?: components["parameters"]["OnlyIds"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Sheet"];
             422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
@@ -1526,8 +1635,13 @@ export interface operations {
                 action?: components["schemas"]["ActivityAction"];
                 /** @description What this account did */
                 user_id?: string;
-                created_from?: components["parameters"]["CreatedFrom"];
+                /** @description Part of the IP address */
+                ip?: string;
+                /** @description Only this record. An id that no record has finds nothing, whatever it looks like. */
+                id?: components["parameters"]["OnlyId"];
                 /** @description Inclusive */
+                created_from?: components["parameters"]["CreatedFrom"];
+                /** @description Inclusive: the whole of that day, or of that minute */
                 created_to?: components["parameters"]["CreatedTo"];
             };
             header?: never;
@@ -1548,6 +1662,41 @@ export interface operations {
                     };
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    exportActivity: {
+        parameters: {
+            query?: {
+                /** @description A field name; a leading minus sorts descending. An unknown field is ignored. */
+                sort?: components["parameters"]["Sort"];
+                /** @description Free text */
+                q?: components["parameters"]["Search"];
+                action?: components["schemas"]["ActivityAction"];
+                /** @description What this account did */
+                user_id?: string;
+                /** @description Part of the IP address */
+                ip?: string;
+                /** @description Only this record. An id that no record has finds nothing, whatever it looks like. */
+                id?: components["parameters"]["OnlyId"];
+                /** @description Inclusive */
+                created_from?: components["parameters"]["CreatedFrom"];
+                /** @description Inclusive: the whole of that day, or of that minute */
+                created_to?: components["parameters"]["CreatedTo"];
+                /**
+                 * @description Only these records; the filters are then ignored. Repeated for each of them (`ids[]=3&ids[]=8`). Without
+                 *     it, everything the filters match.
+                 */
+                "ids[]"?: components["parameters"]["OnlyIds"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Sheet"];
+            422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

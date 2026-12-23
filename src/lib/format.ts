@@ -45,5 +45,11 @@ export const fromIsoDay = (day: string) => new Date(`${day}T00:00:00`)
 /** A calendar day from the API, as the user reads dates. */
 export const formatDay = (day: string) => new Intl.DateTimeFormat(locale(), DAY).format(fromIsoDay(day))
 
+/** The two parts of a moment as the API filters by it: "2026-12-22T08:30", or the day alone. */
+export const dayOf = (moment: string) => moment.slice(0, 10)
+export const timeOf = (moment: string | undefined) => moment?.slice(11) ?? ''
+
+export const formatMoment = (moment: string) => [formatDay(dayOf(moment)), timeOf(moment)].join(' ').trim()
+
 /** What stands in for a text that is missing. */
 export const orDash = (text: string | null | undefined) => text || NOTHING

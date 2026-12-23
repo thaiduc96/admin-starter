@@ -62,6 +62,7 @@ const MODELS: Record<ProductCategory, string[]> = {
   fan: ['Quạt trần', 'Quạt đứng', 'Quạt hút'],
   appliance: ['Máy bơm nước', 'Bình nước nóng', 'Máy sấy tay'],
 }
+const NOTES = ['Bảo hành 24 tháng.', null, 'Dùng được ngoài trời.', null, 'Bảo hành 12 tháng.']
 const PEOPLE = [
   'Nguyễn Minh An',
   'Trần Thu Hà',
@@ -88,7 +89,7 @@ function seedProducts(): MockProduct[] {
       status: index % 11 === 0 ? 'discontinued' : index % 6 === 0 ? 'draft' : 'active',
       price: 35_000 + ((index * 7919) % 190) * 5_000,
       stock: index % 8 === 0 ? 0 : (index * 53) % 420,
-      description: null,
+      description: pick(NOTES, index),
       image: null,
       created_at,
       updated_at: created_at,

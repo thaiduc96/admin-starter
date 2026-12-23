@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useCallback, useState } from 'react'
 import { describe, expect, it } from 'vitest'
-import { TextFilter } from './filters'
+import { PeriodFilter, TextFilter, type Period } from './filters'
 
 const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
 
@@ -56,5 +56,27 @@ describe('the search field', () => {
     expect(field).toHaveValue('quạt')
     await wait(400)
     expect(asked).toEqual(['quạt'])
+  })
+})
+
+describe('the two times of a period', () => {
+  it('both count when the popover closes before the typing pauses', async () => {
+    const asked: Period[] = []
+    function Page() {
+      const [period, setPeriod] = useState<Period>({ from: '2026-12-01', to: '2026-12-02' })
+      const onChange = (next: Period) => {
+        asked.push(next)
+        setPeriod(next)
+      }
+      return <PeriodFilter label="Ngày tạo" value={period} onChange={onChange} />
+    }
+    render(<Page />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^Ngày tạo/ }))
+    await user.type(await screen.findByLabelText('Từ giờ'), '08:30')
+    await user.type(screen.getByLabelText('Đến giờ'), '17:00')
+    await user.keyboard('{Escape}')
+    await screen.findByRole('button', { name: 'Ngày tạo: 01/12/2026 08:30 – 02/12/2026 17:00' })
+    expect(asked.at(-1)).toEqual({ from: '2026-12-01T08:30', to: '2026-12-02T17:00' })
   })
 })

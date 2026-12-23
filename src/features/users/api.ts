@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import type { User, UserInput } from '@/api/types'
+import { exportQuery } from '@/components/data-table/use-list-export'
 import { READ_FOR_FORM } from '@/lib/read-for-form'
 import type { UserSearch } from './search'
 
@@ -12,6 +13,10 @@ export const useUsers = (query: UserSearch) =>
     queryFn: () => unwrap(api.GET('/users', { params: { query } })),
     placeholderData: keepPreviousData,
   })
+
+/** The accounts of a filtered list as a file, or only the given ones. For `useDownload`. */
+export const requestUserSheet = (search: UserSearch, ids?: readonly string[]) =>
+  api.GET('/users/export', { params: { query: exportQuery(search, ids) }, parseAs: 'blob' })
 
 export const useUser = (id: string) =>
   useQuery({

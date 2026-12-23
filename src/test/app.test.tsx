@@ -25,6 +25,21 @@ const panel = async () => within(await screen.findByRole('dialog'))
 const answer = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
   user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name }))
 
+/** What the app asks of one address of the API from now on. */
+function watchQueries(path: string) {
+  const queries: string[] = []
+  server.events.on('request:start', ({ request }) => {
+    const { pathname, searchParams } = new URL(request.url)
+    if (pathname.endsWith(path)) queries.push(decodeURIComponent(searchParams.toString()))
+  })
+  return queries
+}
+
+async function exportList(user: ReturnType<typeof userEvent.setup>, what: string) {
+  await user.click(await screen.findByRole('button', { name: 'Xuất Excel' }))
+  await user.click(await screen.findByRole('menuitem', { name: what }))
+}
+
 async function signIn(user: ReturnType<typeof userEvent.setup>, password = 'password') {
   await user.type(await screen.findByLabelText('Email'), 'admin@example.test')
   await user.type(screen.getByLabelText('Mật khẩu'), password)
@@ -337,6 +352,45 @@ describe('products', () => {
     expect(db.products[0]).toMatchObject({ sku: 'TEST-1', price: 99000, stock: 0 })
   })
 
+  it('saves one after the other, each in an empty form with the cursor in it', async () => {
+    const { user, router } = openApp('/products?form=new')
+    const form = await panel()
+    const name = form.getByLabelText(/Tên sản phẩm/)
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test/1')
+    await user.type(name, 'Đèn thứ nhất')
+    await user.type(form.getByLabelText(/Mã SKU/), 'TIEP-1')
+    await user.type(form.getByLabelText(/Giá bán/), '1000')
+    await user.upload(form.getByLabelText('Hình ảnh'), new File(['x'], 'den.png', { type: 'image/png' }))
+    await user.click(form.getByRole('button', { name: 'Lưu và thêm tiếp' }))
+    await waitFor(() => expect(name).toHaveValue(''))
+    expect(name).toHaveFocus()
+    expect(form.queryByText('den.png')).not.toBeInTheDocument()
+    expect(db.products[0]).toMatchObject({ sku: 'TIEP-1', image: db.files[0] })
+    expect(router.state.location.search).toEqual({ form: 'new' })
+
+    // An empty form closes without a question, and one with something in it does not.
+    await user.keyboard('Đèn')
+    await user.click(form.getByRole('button', { name: 'Hủy' }))
+    await answer(user, 'Bỏ thay đổi')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('puts back what the form was opened with', async () => {
+    const { user } = openApp('/products?form=1')
+    const form = await panel()
+    const reset = { name: 'Đặt lại' }
+    expect(form.queryByRole('button', reset)).not.toBeInTheDocument()
+    expect(form.queryByRole('button', { name: 'Lưu và thêm tiếp' })).not.toBeInTheDocument()
+    await user.clear(form.getByLabelText(/Mã SKU/))
+    await user.click(form.getByRole('radio', { name: /^Nháp/ }))
+    await user.click(form.getByRole('button', reset))
+    expect(form.getByLabelText(/Mã SKU/)).toHaveValue('LI-1000')
+    expect(form.getByRole('radio', { name: /^Ngừng bán/ })).toBeChecked()
+    expect(form.queryByRole('button', reset)).not.toBeInTheDocument()
+    await user.click(form.getByRole('button', { name: 'Hủy' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
   it('asks before it throws away what was typed', async () => {
     const { user } = openApp('/products?form=new')
     const name = await screen.findByRole('textbox', { name: /Tên sản phẩm/ })
@@ -350,7 +404,8 @@ describe('products', () => {
 
   it('exports in the background and leads to the progress', async () => {
     const { user, router } = openApp('/products?status=draft')
-    await user.click(await screen.findByRole('button', { name: 'Xuất Excel' }))
+    await screen.findByRole('checkbox', { name: 'Chọn cả trang' })
+    await exportList(user, 'Tất cả theo bộ lọc')
     await user.click(await screen.findByRole('button', { name: 'Xem tiến độ' }))
     expect(await screen.findByRole('heading', { name: 'Nhập / xuất dữ liệu' })).toBeVisible()
     expect(router.state.location.pathname).toBe('/transfers')
@@ -382,9 +437,11 @@ describe('products', () => {
     expect(await screen.findByText('Mục bạn chọn đã bị xóa từ trước.')).toBeVisible()
   })
 
-  it('exports only the selected rows', async () => {
-    const { user } = openApp('/products')
+  it('exports the page on screen, or only the selected rows', async () => {
+    const { user } = openApp('/products?per_page=10')
     await screen.findByText('LI-1000')
+    await exportList(user, 'Trang hiện tại')
+    await waitFor(() => expect(db.transfers[0]).toMatchObject({ type: 'export', total: 10 }))
     await user.click(screen.getAllByRole('checkbox', { name: 'Chọn dòng' })[0]!)
     await user.click(screen.getByRole('button', { name: 'Xuất dòng đã chọn' }))
     await waitFor(() => expect(db.transfers[0]).toMatchObject({ type: 'export', total: 1 }))
@@ -396,6 +453,28 @@ describe('products', () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ out_of_stock: true }))
     const total = db.products.filter(({ stock }) => stock === 0).length
     expect(await screen.findByText(`1–${total} trong ${total}`)).toBeVisible()
+  })
+
+  it('counts the filters behind "more filters", and clears them with the others', async () => {
+    const { user, router } = openApp('/products?status=active&page=2')
+    await user.click(await screen.findByRole('button', { name: 'Bộ lọc khác' }))
+    await user.type(await screen.findByLabelText('Mã SKU'), 'LI-10')
+    await user.type(screen.getByLabelText('ID'), '3')
+    // Both apply, though the popover closes before the typing pauses.
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ status: 'active', sku: 'LI-10', id: 3 }),
+    )
+    expect(await screen.findByLabelText('Đang dùng 2 bộ lọc')).toHaveTextContent('2')
+    await user.click(screen.getAllByRole('button', { name: 'Xóa bộ lọc' })[0]!)
+    await waitFor(() => expect(router.state.location.search).toEqual({}))
+  })
+
+  it('asks for a period by the minute, and drops one that makes no sense', async () => {
+    const asked = watchQueries('/products')
+    openApp('/products?created_from=2026-12-01T08:30&created_to=2026-12-02T24:10')
+    expect(await screen.findByRole('button', { name: 'Ngày tạo: từ 01/12/2026 08:30' })).toBeVisible()
+    await waitFor(() => expect(asked).toContain('created_from=2026-12-01T08:30'))
   })
 
   it('opens the details from the name, by an address that can be sent on', async () => {
@@ -508,13 +587,19 @@ describe('a rule that refuses a form', () => {
   })
 })
 
+/** The names of the files the browser would save from now on. */
+function catchDownloads() {
+  const saved: string[] = []
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test/1')
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push(this.download)
+  })
+  return saved
+}
+
 describe('transfers', () => {
   it('saves a file under the name the server gives it', async () => {
-    const saved: string[] = []
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test/1')
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      saved.push(this.download)
-    })
+    const saved = catchDownloads()
     server.use(
       http.get(
         '*/api/v1/transfers/:id/download',
@@ -529,6 +614,32 @@ describe('transfers', () => {
     const { user } = openApp('/transfers')
     await user.click(await screen.findByRole('button', { name: 'Tải file: san-pham.csv' }))
     await waitFor(() => expect(saved).toEqual(['giá.csv']))
+  })
+})
+
+describe('the export of a list whose file comes at once', () => {
+  it.each([
+    ['/users', 'status=active', 'nguoi-dung.csv'],
+    ['/activity', 'action=updated', 'nhat-ky.csv'],
+  ])('holds what matches, the page or the selected rows: %s', async (path, filter, fileName) => {
+    const saved = catchDownloads()
+    const asked = watchQueries(`${path}/export`)
+    const { user } = openApp(`${path}?${filter}&sort=created_at&per_page=10`)
+    const rows = await screen.findAllByRole('checkbox', { name: 'Chọn dòng' })
+    await exportList(user, 'Tất cả theo bộ lọc')
+    await waitFor(() => expect(saved).toHaveLength(1))
+    await exportList(user, 'Trang hiện tại')
+    await waitFor(() => expect(saved).toHaveLength(2))
+    await user.click(rows[0]!)
+    await user.click(screen.getByRole('button', { name: 'Xuất dòng đã chọn' }))
+    await waitFor(() => expect(saved).toEqual([fileName, fileName, fileName]))
+
+    const [all, page, selected] = asked
+    expect(new Set(all?.split('&'))).toEqual(new Set([filter, 'sort=created_at']))
+    expect(page?.match(/ids\[\]=/g)).toHaveLength(rows.length)
+    // The filters stay out: a row may have been ticked before they were set.
+    expect(page).not.toContain(filter)
+    expect(selected).toMatch(/^sort=created_at&ids\[\]=\d+$/)
   })
 })
 

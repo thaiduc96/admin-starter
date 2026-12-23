@@ -15,6 +15,7 @@ import { Field } from '@/components/form/field'
 import { FormPage, FormSection } from '@/components/form/form-page'
 import { PasswordInput } from '@/components/form/password-input'
 import { showServerErrors } from '@/components/form/server-errors'
+import { useStartOver } from '@/components/form/start-over'
 import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
 import { LoadingPage } from '@/components/loading-page'
 import { Button } from '@/components/ui/button'
@@ -101,32 +102,38 @@ function UserForm({ user }: { user?: User }) {
     },
   })
   const { errors, isDirty } = form.formState
-  const { leave } = useUnsavedChangesGuard({ isDirty, isSaving: save.isPending })
+  const guard = useUnsavedChangesGuard({ isDirty, isSaving: save.isPending })
+  const restart = useStartOver(form)
 
-  const submit = form.handleSubmit(({ isActive, password, ...values }) =>
-    save.mutate(
-      { ...values, status: isActive ? 'active' : 'locked', password: password || null },
-      {
-        onSuccess: () => {
-          toast.success(user ? t('users.updated') : t('users.created'))
-          leave(() => void navigate({ to: '/users' }))
+  const submit = (onSaved: () => void) =>
+    form.handleSubmit(({ isActive, password, ...values }) =>
+      save.mutate(
+        { ...values, status: isActive ? 'active' : 'locked', password: password || null },
+        {
+          onSuccess: () => {
+            toast.success(user ? t('users.updated') : t('users.created'))
+            onSaved()
+          },
+          onError: (error) =>
+            showServerErrors(error, form.setError, ['name', 'email', 'password', 'role_ids', 'isActive'], {
+              status: 'isActive',
+            }),
         },
-        onError: (error) =>
-          showServerErrors(error, form.setError, ['name', 'email', 'password', 'role_ids', 'isActive'], {
-            status: 'isActive',
-          }),
-      },
-    ),
-  )
+      ),
+    )
+  const goToList = () => guard.leave(() => void navigate({ to: '/users' }))
 
   return (
     <FormPage
       title={user ? t('users.edit') : t('users.create')}
       description={user?.email}
       backTo="/users"
+      guard={guard}
+      restart={restart}
       isSubmitting={save.isPending}
       error={errors.root?.message ?? errors.role_ids?.message ?? errors.isActive?.message}
-      onSubmit={(event) => void submit(event)}
+      onSubmit={(event) => void submit(goToList)(event)}
+      onSaveAndAdd={user ? undefined : () => void submit(restart.startOver)()}
     >
       <FormSection title={t('users.accountSection')} description={t('users.accountHint')}>
         <div className="grid gap-5 @md:grid-cols-2">

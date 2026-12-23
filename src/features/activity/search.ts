@@ -32,5 +32,7 @@ export const activitySearchSchema = listSearchSchema
     action: z.enum(ACTIVITY_ACTIONS).optional().catch(undefined),
     /** Comes with a link from the list of users. */
     user_id: optionalText,
+    ip: optionalText,
+    id: optionalText,
   })
 export type ActivityListSearch = Omit<z.infer<typeof activitySearchSchema>, 'view'>

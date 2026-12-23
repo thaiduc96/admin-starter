@@ -6,14 +6,19 @@ import { useTranslation } from 'react-i18next'
 import { api, unwrap } from '@/api/client'
 import type { Activity } from '@/api/types'
 import { DataTable, type Column } from '@/components/data-table/data-table'
+import { ExportMenu, ExportSelectedButton } from '@/components/data-table/export-menu'
 import { FilterChip, PeriodFilter, SelectFilter } from '@/components/data-table/filters'
 import { useListSearchUpdate, usePanels } from '@/components/data-table/list-search'
+import { MoreFilters } from '@/components/data-table/more-filters'
+import { useSelection } from '@/components/data-table/selection'
+import { exportQuery, useListExport } from '@/components/data-table/use-list-export'
 import { DetailSheet, Facts } from '@/components/detail-sheet'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime, orDash } from '@/lib/format'
+import { useDownload } from '@/lib/use-download'
 import { useOpenRecord } from '@/lib/use-open-record'
 import { ACTION_TONES, ACTIVITY_ACTIONS, type ActivityListSearch } from './search'
 
@@ -22,6 +27,8 @@ const NO_FILTERS = {
   q: undefined,
   action: undefined,
   user_id: undefined,
+  ip: undefined,
+  id: undefined,
   created_from: undefined,
   created_to: undefined,
 }
@@ -52,6 +59,7 @@ const activityColumns = (t: TFunction): Column<Activity>[] => [
     ),
   },
   { id: 'ip', header: t('activity.ip'), hidden: true, cell: ({ ip }) => ip },
+  { id: 'id', header: t('common.id'), hidden: true, cell: ({ id }) => id },
 ]
 
 function ActivityDetail({ entry, onClose }: { entry: Activity; onClose: () => void }) {
@@ -105,6 +113,9 @@ function ActivityDetail({ entry, onClose }: { entry: Activity; onClose: () => vo
 const readEntry = async (id: string) =>
   (await unwrap(api.GET('/activity/{id}', { params: { path: { id } } }))).data
 
+const requestLog = (search: ActivityListSearch, ids?: readonly string[]) =>
+  api.GET('/activity/export', { params: { query: exportQuery(search, ids) }, parseAs: 'blob' })
+
 export function ActivityPage() {
   const { t } = useTranslation()
   const { view, ...search } = route.useSearch()
@@ -117,6 +128,16 @@ export function ActivityPage() {
     placeholderData: keepPreviousData,
   })
   const entries = query.data?.data
+  const download = useDownload()
+  const { ids: selected, setIds: setSelected } = useSelection()
+  const list = useListExport({
+    search,
+    rows: entries,
+    selected,
+    isPending: download.isPending,
+    start: (filters, ids) =>
+      download.mutate({ request: () => requestLog(filters, ids), fallbackName: 'activity.csv' }),
+  })
   const opened = useOpenRecord({
     id: view,
     listed: entries,
@@ -129,7 +150,9 @@ export function ActivityPage() {
 
   return (
     <>
-      <PageHeader title={t('activity.title')} description={t('activity.subtitle')} />
+      <PageHeader title={t('activity.title')} description={t('activity.subtitle')}>
+        <ExportMenu list={list} />
+      </PageHeader>
       <DataTable
         name="activity"
         columns={columns}
@@ -151,6 +174,14 @@ export function ActivityPage() {
               value={{ from: search.created_from, to: search.created_to }}
               onChange={({ from, to }) => update({ created_from: from, created_to: to })}
             />
+            <MoreFilters
+              fields={[
+                { key: 'ip', label: t('activity.ip') },
+                { key: 'id', label: t('common.id') },
+              ]}
+              values={search}
+              onChange={update}
+            />
             {search.user_id && (
               <FilterChip
                 label={actor ? `${t('activity.user')}: ${actor}` : t('activity.oneUser')}
@@ -159,6 +190,7 @@ export function ActivityPage() {
             )}
           </>
         }
+        selection={{ ids: selected, onChange: setSelected, actions: <ExportSelectedButton list={list} /> }}
         rowActions={(row) => (
           <Button
             variant="ghost"

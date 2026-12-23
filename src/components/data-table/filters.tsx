@@ -1,6 +1,6 @@
 import { cn } from 'cn'
 import { CalendarIcon, SearchIcon, XIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { use, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { enGB, vi } from 'react-day-picker/locale'
 import { Button } from '@/components/ui/button'
@@ -10,9 +10,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { formatDay, fromIsoDay, toIsoDay } from '@/lib/format'
+import { dayOf, formatMoment, fromIsoDay, timeOf, toIsoDay } from '@/lib/format'
+import { useFocusAfterRemoval } from '@/lib/use-focus-after-removal'
+import { TimesCleared, useTypedFilter } from './use-typed-filter'
 
-const TYPING_PAUSE_MS = 300
 /** Radix reserves the empty string for "nothing chosen", so "all" needs a value of its own. */
 const ALL = '__all__'
 
@@ -29,29 +30,7 @@ export function TextFilter({
   onChange: (value: string | undefined) => void
   className?: string
 }) {
-  const [text, setText] = useState(value)
-  const wanted = text.trim()
-  const [applied, setApplied] = useState(value)
-  /** What this field asked for and has not come back yet. */
-  const [sent, setSent] = useState<readonly string[]>([])
-
-  if (value !== applied) {
-    setApplied(value)
-    const arrived = sent.indexOf(value)
-    setSent(arrived < 0 || value === wanted ? [] : sent.slice(arrived + 1))
-    // Not its own doing: "clear filters", a link, or the browser's back button. What it sent itself may come
-    // back late, on a slow machine even two at a time, and must not undo what was typed since.
-    if (arrived < 0) setText(value)
-  }
-
-  useEffect(() => {
-    if (wanted === value) return
-    const timer = setTimeout(() => {
-      setSent((previous) => (previous.at(-1) === wanted ? previous : [...previous, wanted]))
-      onChange(wanted || undefined)
-    }, TYPING_PAUSE_MS)
-    return () => clearTimeout(timer)
-  }, [wanted, value, onChange])
+  const [text, setText] = useTypedFilter(value, onChange)
 
   return (
     <div className={cn('relative w-full', className)}>
@@ -110,9 +89,54 @@ export function SelectFilter<Value extends string>({
   )
 }
 
+/** Each end is a day ("2026-12-22"), or a minute of it ("2026-12-22T08:30"). Both ends count. */
 export interface Period {
   from?: string
   to?: string
+}
+
+/** Narrows an end of the period to a minute. Without a time it is the whole day. */
+function TimeField({
+  label,
+  moment,
+  onChange,
+}: {
+  label: string
+  moment: string | undefined
+  onChange: (moment: string) => void
+}) {
+  const id = useId()
+  const day = moment && dayOf(moment)
+  const [time, setTime] = useTypedFilter(
+    timeOf(moment),
+    (picked) => day && onChange(picked ? `${day}T${picked}` : day),
+    { appliesOnLeave: true },
+  )
+  return (
+    <div>
+      <Label htmlFor={id} className="mb-1.5 text-xs">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        type="time"
+        disabled={!day}
+        value={time}
+        onChange={(event) => setTime(event.target.value)}
+        className="h-8 px-2"
+      />
+    </div>
+  )
+}
+
+function usePeriodText({ from, to }: Period) {
+  const { t } = useTranslation()
+  if (from && to) {
+    // A one-day period is shown as that day.
+    return from === to ? formatMoment(from) : `${formatMoment(from)} – ${formatMoment(to)}`
+  }
+  if (from) return t('table.since', { moment: formatMoment(from) })
+  return to && t('table.until', { moment: formatMoment(to) })
 }
 
 export function PeriodFilter({
@@ -125,10 +149,28 @@ export function PeriodFilter({
   onChange: (period: Period) => void
 }) {
   const { t, i18n } = useTranslation()
-  const days = [from, to]
-    .filter((day) => day !== undefined)
-    .map(formatDay)
-    .join(' – ')
+  /** What was asked for last. The two times may apply at once, before the first of them has come back. */
+  const asked = useRef<Period>({ from, to })
+  useEffect(() => {
+    asked.current = { from, to }
+  }, [from, to])
+  const change = (patch: Period) => {
+    asked.current = { ...asked.current, ...patch }
+    onChange(asked.current)
+  }
+  const box = useFocusAfterRemoval<HTMLDivElement>()
+  const clearedAround = use(TimesCleared)
+  const [timesCleared, setTimesCleared] = useState(0)
+  const clear = () => {
+    setTimesCleared(timesCleared + 1)
+    change({ from: undefined, to: undefined })
+  }
+  const shown = usePeriodText({ from, to })
+  /** Another day keeps the time that was set for this end. */
+  const onDay = (day: Date | undefined, moment: string | undefined) => {
+    const time = timeOf(moment)
+    return day && (time ? `${toIsoDay(day)}T${time}` : toIsoDay(day))
+  }
 
   return (
     <Popover>
@@ -136,35 +178,53 @@ export function PeriodFilter({
         <Button
           variant="outline"
           size="sm"
-          className={cn('font-normal', days && 'border-primary bg-accent text-accent-foreground')}
+          className={cn('font-normal', shown && 'border-primary bg-accent text-accent-foreground')}
         >
           <CalendarIcon />
-          {days ? `${label}: ${days}` : label}
+          {shown ? `${label}: ${shown}` : label}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent
+        {...box}
+        align="start"
+        collisionPadding={8}
+        className="max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto p-0"
+      >
         <Calendar
           mode="range"
           locale={i18n.language === 'en' ? enGB : vi}
-          defaultMonth={from ? fromIsoDay(from) : undefined}
+          defaultMonth={from ? fromIsoDay(dayOf(from)) : undefined}
           selected={{
-            from: from ? fromIsoDay(from) : undefined,
-            to: to ? fromIsoDay(to) : undefined,
+            from: from ? fromIsoDay(dayOf(from)) : undefined,
+            to: to ? fromIsoDay(dayOf(to)) : undefined,
           }}
-          onSelect={(range) =>
-            onChange({
-              from: range?.from && toIsoDay(range.from),
-              to: range?.to && toIsoDay(range.to),
-            })
-          }
+          onSelect={(range) => change({ from: onDay(range?.from, from), to: onDay(range?.to, to) })}
         />
-        {days && (
-          <div className="border-t p-2">
-            <Button variant="ghost" size="sm" className="w-full" onClick={() => onChange({})}>
+        <div className="space-y-2 border-t p-3">
+          <div className="grid grid-cols-2 gap-3">
+            <TimesCleared value={clearedAround + timesCleared}>
+              <TimeField
+                label={t('table.fromTime')}
+                moment={from}
+                onChange={(moment) => change({ from: moment })}
+              />
+              <TimeField
+                label={t('table.toTime')}
+                moment={to}
+                onChange={(moment) => change({ to: moment })}
+              />
+            </TimesCleared>
+          </div>
+          {/* As wide as the calendar above it, not as the text would like. */}
+          <p className="w-0 min-w-full text-xs text-muted-foreground">
+            {from || to ? t('table.wholeDayHint') : t('table.pickDayFirst')}
+          </p>
+          {shown && (
+            <Button variant="ghost" size="sm" className="w-full" onClick={clear}>
               {t('table.clearPeriod')}
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   )

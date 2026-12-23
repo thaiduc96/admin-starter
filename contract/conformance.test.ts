@@ -114,6 +114,23 @@ async function call<T>(
   return data
 }
 
+/** Asks for a file, checks that the browser would save it, and returns its text. */
+async function download(url: string, template = url.replace(/\?.*/, '')) {
+  const response = await fetch(`${API_URL}${url}`, {
+    headers: { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') },
+  })
+  called.add(`GET ${template}`)
+  expect(response.status, `GET ${url}`).toBe(200)
+  expect(response.headers.get('Content-Disposition')).toMatch(/^attachment/)
+  const content = await response.arrayBuffer()
+  expect(content.byteLength).toBeGreaterThan(0)
+  return content
+}
+
+/** The minute of a moment as the clock in Vietnam reads, the way the API filters by it. */
+const minuteOf = (time: number) =>
+  new Date(time).toLocaleString('sv', { timeZone: 'Asia/Ho_Chi_Minh' }).slice(0, 16).replace(' ', 'T')
+
 const login = (email = EMAIL, password = PASSWORD) =>
   call<{ data: Me }>('POST', '/auth/login', 200, { body: { email, password, remember: false } })
 
@@ -269,12 +286,41 @@ describe('a signed-in administrator', () => {
     expect(removed.deleted).toBe(1)
   })
 
+  it('narrows a list to one record, a part of a text, a day or a minute', async () => {
+    const body = product({ sku: `CT-${run}-only`, description: `Note ${run}` })
+    const { data: created } = await call<{ data: Product }>('POST', '/products', 201, { body })
+    const found = async (filters: Record<string, string>) => {
+      const query = new URLSearchParams({ q: run, ...filters })
+      return (await call<{ data: Product[] }>('GET', `/products?${query}`, 200)).data.map(({ id }) => id)
+    }
+    expect(await found({ id: created.id })).toEqual([created.id])
+    expect(await found({ id: 'no-such-id' })).toEqual([])
+    expect(await found({ sku: `${run}-only` })).toEqual([created.id])
+    expect(await found({ description: `note ${run}` })).toEqual([created.id])
+    expect(await found({ description: `${run} note` })).toEqual([])
+
+    const time = Date.parse(created.created_at)
+    const [before, minute, after] = [time - 60_000, time, time + 60_000].map(minuteOf) as [
+      string,
+      string,
+      string,
+    ]
+    const day = minute.slice(0, 10)
+    expect(await found({ created_from: day, created_to: day })).toEqual([created.id])
+    expect(await found({ created_from: minute, created_to: minute })).toEqual([created.id])
+    expect(await found({ created_from: after })).toEqual([])
+    expect(await found({ created_to: before })).toEqual([])
+    await call('DELETE', `/products/${created.id}`, 204, { template: '/products/{id}' })
+  })
+
   it('lists what one account did', async () => {
     const { data } = await call<{ data: Activity[] }>('GET', `/activity?user_id=${me.id}`, 200)
     expect(new Set(data.map(({ user }) => user?.id))).toEqual(new Set([me.id]))
     const template = '/activity/{id}'
     const one = await call<{ data: Activity }>('GET', `/activity/${data[0]?.id}`, 200, { template })
     expect(one.data).toEqual(data[0])
+    const only = await call<{ data: Activity[] }>('GET', `/activity?id=${data[0]?.id}`, 200)
+    expect(only.data).toEqual([data[0]])
   })
 
   it('names every wrong field of a product', async () => {
@@ -304,15 +350,19 @@ describe('a signed-in administrator', () => {
       }
       await expect.poll(finished, { timeout: TRANSFER_TIMEOUT_MS, interval: POLL_MS }).toBe('completed')
 
-      const file = await fetch(`${API_URL}/transfers/${started.id}/download`, {
-        headers: { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') },
-      })
-      called.add('GET /transfers/{id}/download')
-      expect(file.status).toBe(200)
-      expect(file.headers.get('Content-Disposition')).toMatch(/^attachment/)
-      expect((await file.arrayBuffer()).byteLength).toBeGreaterThan(0)
+      await download(`/transfers/${started.id}/download`, '/transfers/{id}/download')
     },
   )
+
+  it.each(['/users/export', '/activity/export'])('hands over the file of %s at once', async (url) => {
+    const ids = (count: number) => Array.from({ length: count }, (_, index) => `ids[]=${index + 1}`).join('&')
+    const nothing = await download(`${url}?id=no-such-id`)
+    // The account at work, or its sign-in, is in there, so the file has at least one row more.
+    expect((await download(`${url}?sort=-created_at`)).byteLength).toBeGreaterThan(nothing.byteLength)
+    await download(`${url}?${ids(100)}`)
+    const { error } = await call<{ error: { fields: object } }>('GET', `${url}?${ids(101)}`, 422)
+    expect(Object.keys(error.fields)).toHaveLength(1)
+  })
 
   it('exports products by id, but not an empty choice of them', async () => {
     const body = product({ sku: `CT-${run}-3` })

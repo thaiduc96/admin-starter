@@ -33,6 +33,7 @@ const FORM_KEYS = ['form', 'tab'] as const
 const formIn = (search: object) => FORM_KEYS.map((key) => (search as Record<string, unknown>)[key]).join()
 
 export interface UnsavedChangesGuard {
+  isDirty: boolean
   /** Goes away without the question: the input is saved. */
   leave: (go: () => void) => void
   /** Goes away after the question, when there is something to lose. */
@@ -80,5 +81,5 @@ export function useUnsavedChangesGuard({
     if (isSaving) return
     if (!isDirty || (await mayDiscard())) leave(go)
   }
-  return { leave, requestLeave }
+  return { isDirty, leave, requestLeave }
 }

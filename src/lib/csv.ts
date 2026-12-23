@@ -11,9 +11,9 @@ function toCell(value: Cell): string {
   return `"${text.replaceAll('"', '""')}"`
 }
 
+/** The byte order mark makes Excel read the file as UTF-8. */
+export const toCsv = (rows: Cell[][]) => `\uFEFF${rows.map((row) => row.map(toCell).join(',')).join('\r\n')}`
+
 /** Saves the rows as a .csv that Excel opens with the right letters. */
-export function downloadCsv(fileName: string, rows: Cell[][]) {
-  const lines = rows.map((row) => row.map(toCell).join(','))
-  // The byte order mark makes Excel read the file as UTF-8.
-  saveAs(new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' }), fileName)
-}
+export const downloadCsv = (fileName: string, rows: Cell[][]) =>
+  saveAs(new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' }), fileName)
