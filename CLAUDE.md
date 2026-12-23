@@ -30,6 +30,7 @@ npx vitest run src/test/app.test.tsx -t "permissions"
 - A new filter goes into `search.ts` and into `NO_FILTERS` of its page; without the second, "clear filters" leaves it on.
 - An export of the page or of ticked rows sends the ids with `sort` only (`useListExport`): a row may have been ticked before the filters were set.
 - After a delete, close the panel of that record and leave its own query out of the invalidation, then remove that query (`useRefresh` in `src/features/products/api.ts`). Otherwise the app asks for a record that is gone, or shows it again from the cache.
+- After a 404 or 409 `src/app/query-client.ts` reads everything on screen again, because the page showed something that is not true any more. A record under an open form stays as it was (`READ_FOR_FORM`).
 - A form with a file in it goes through `multipart(...)`; openapi-fetch would send JSON.
 - Dates and times are shown in Vietnam time (`src/lib/format.ts`), like the days the API filters by.
 - Every form calls `useUnsavedChangesGuard` and leaves with `leave(...)` after a save. It tells the open form by the path, `?form=` and `?tab=`.

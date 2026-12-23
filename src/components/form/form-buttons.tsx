@@ -19,10 +19,16 @@ export function ResetButton(props: FormButtonProps) {
 }
 
 /** Not a submit button: the Enter key presses the first one of a form, and has to mean "Save". */
-export function SaveAndAddButton(props: FormButtonProps) {
+export function SaveAndAddButton({ disabled, onClick }: FormButtonProps) {
   const { t } = useTranslation()
   return (
-    <Button type="button" variant="outline" {...props}>
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      // The second click of a double click may find the form saved and empty again.
+      onClick={({ detail }) => detail <= 1 && onClick()}
+    >
       {t('common.saveAndAdd')}
     </Button>
   )
