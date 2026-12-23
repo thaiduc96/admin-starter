@@ -2,8 +2,9 @@ import { useLayoutEffect, useRef, type FocusEvent } from 'react'
 import { TAKES_FOCUS } from './dialog'
 
 /**
- * For a list: a row that is deleted takes its button along, and with it the focus. Tab would then start at
- * the top of the page, so the list itself takes the focus instead. Spread the result on its element.
+ * For a list, or a box with a button that goes away when it was pressed. A row that is deleted takes its
+ * button along, and with it the focus. Tab would then start at the top of the page, so the list itself takes
+ * the focus instead. Spread the result on its element.
  */
 export function useFocusAfterRemoval<Element extends HTMLElement>() {
   const list = useRef<Element>(null)

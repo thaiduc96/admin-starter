@@ -9,7 +9,9 @@ import { isSignedOut } from '@/api/client'
 export function useCloseOnError(error: Error | null, onClose: () => void) {
   useEffect(() => {
     if (!error || isSignedOut(error)) return
-    toast.error(error.message)
+    // A refused deletion may have said so a moment ago, before everything was read again.
+    const isSaid = toast.getToasts().some((shown) => 'title' in shown && shown.title === error.message)
+    if (!isSaid) toast.error(error.message)
     onClose()
   }, [error, onClose])
 }

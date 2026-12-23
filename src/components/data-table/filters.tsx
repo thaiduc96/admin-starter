@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { dayOf, formatMoment, fromIsoDay, timeOf, toIsoDay } from '@/lib/format'
+import { useFocusAfterRemoval } from '@/lib/use-focus-after-removal'
 import { TimesCleared, useTypedFilter } from './use-typed-filter'
 
 /** Radix reserves the empty string for "nothing chosen", so "all" needs a value of its own. */
@@ -157,6 +158,7 @@ export function PeriodFilter({
     asked.current = { ...asked.current, ...patch }
     onChange(asked.current)
   }
+  const box = useFocusAfterRemoval<HTMLDivElement>()
   const clearedAround = use(TimesCleared)
   const [timesCleared, setTimesCleared] = useState(0)
   const clear = () => {
@@ -183,6 +185,7 @@ export function PeriodFilter({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        {...box}
         align="start"
         collisionPadding={8}
         className="max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto p-0"

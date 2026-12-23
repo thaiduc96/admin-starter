@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useFocusAfterRemoval } from '@/lib/use-focus-after-removal'
 import { TimesCleared, useTypedFilter } from './use-typed-filter'
 
 function FilterField({
@@ -52,6 +53,7 @@ export function MoreFilters<Key extends string>({
 }) {
   const { t } = useTranslation()
   const count = fields.filter(({ key }) => values[key]).length
+  const box = useFocusAfterRemoval<HTMLDivElement>()
   const clearedAround = use(TimesCleared)
   const [timesCleared, setTimesCleared] = useState(0)
   const clear = () => {
@@ -77,6 +79,7 @@ export function MoreFilters<Key extends string>({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        {...box}
         align="start"
         collisionPadding={8}
         aria-label={t('table.moreFilters')}
