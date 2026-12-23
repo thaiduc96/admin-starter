@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo } from 'react'
 import { z } from 'zod'
+import { useIsOpenPage } from '@/lib/use-is-open-page'
 
 export const PAGE_SIZES = [10, 20, 50, 100] as const
 
@@ -45,13 +46,15 @@ export const hasFilters = (search: ListSearch) =>
 /** Changes some of the list's state. Anything but paging itself goes back to the first page. */
 export function useListSearchUpdate<Search extends ListSearch>() {
   const navigate = useNavigate()
+  const isOpenPage = useIsOpenPage()
   return useCallback(
     (patch: Partial<Search>) => {
+      if (!isOpenPage()) return
       const search = (previous: Search) => ({ ...previous, page: undefined, ...patch })
       // The hook serves every list route, so the router cannot know which search schema applies.
       void navigate({ to: '.', search: search as never, replace: true })
     },
-    [navigate],
+    [navigate, isOpenPage],
   )
 }
 

@@ -126,6 +126,8 @@ export const en: typeof vi = {
     clearThese: 'Clear these filters',
     removeFilter: 'Remove filter',
     clearPeriod: 'Clear dates',
+    since: 'from {{moment}}',
+    until: 'until {{moment}}',
     fromTime: 'From time',
     toTime: 'To time',
     wholeDayHint: 'Without a time, the whole day counts.',

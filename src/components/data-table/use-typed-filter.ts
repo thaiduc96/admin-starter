@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, use, useEffect, useRef, useState } from 'react'
 
 const TYPING_PAUSE_MS = 300
+
+/**
+ * How often the filters around a field were cleared. The address does not tell a field that was only being
+ * typed in, so each time this changes the field forgets what it has not applied yet.
+ */
+export const TimesCleared = createContext(0)
 
 /**
  * The text of a filter that applies once the typing pauses. `value` is what the address holds.
@@ -19,6 +25,14 @@ export function useTypedFilter(
   /** What this field asked for and has not come back yet. */
   const [sent, setSent] = useState<readonly string[]>([])
   const pending = useRef<() => void>(undefined)
+  const timesCleared = use(TimesCleared)
+  const [clearedBefore, setClearedBefore] = useState(timesCleared)
+
+  if (timesCleared !== clearedBefore) {
+    setClearedBefore(timesCleared)
+    setSent([])
+    setText(value)
+  }
 
   if (value !== applied) {
     setApplied(value)

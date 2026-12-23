@@ -1,6 +1,6 @@
 import { cn } from 'cn'
 import { CalendarIcon, SearchIcon, XIcon } from 'lucide-react'
-import { useEffect, useId, useRef } from 'react'
+import { use, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { enGB, vi } from 'react-day-picker/locale'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { dayOf, formatMoment, fromIsoDay, timeOf, toIsoDay } from '@/lib/format'
-import { useTypedFilter } from './use-typed-filter'
+import { TimesCleared, useTypedFilter } from './use-typed-filter'
 
 /** Radix reserves the empty string for "nothing chosen", so "all" needs a value of its own. */
 const ALL = '__all__'
@@ -128,6 +128,16 @@ function TimeField({
   )
 }
 
+function usePeriodText({ from, to }: Period) {
+  const { t } = useTranslation()
+  if (from && to) {
+    // A one-day period is shown as that day.
+    return from === to ? formatMoment(from) : `${formatMoment(from)} – ${formatMoment(to)}`
+  }
+  if (from) return t('table.since', { moment: formatMoment(from) })
+  return to && t('table.until', { moment: formatMoment(to) })
+}
+
 export function PeriodFilter({
   label,
   value: { from, to },
@@ -147,9 +157,13 @@ export function PeriodFilter({
     asked.current = { ...asked.current, ...patch }
     onChange(asked.current)
   }
-  const ends = [from, to].filter((moment) => moment !== undefined).map(formatMoment)
-  // A one-day period is shown as that day.
-  const shown = [...new Set(ends)].join(' – ')
+  const clearedAround = use(TimesCleared)
+  const [timesCleared, setTimesCleared] = useState(0)
+  const clear = () => {
+    setTimesCleared(timesCleared + 1)
+    change({ from: undefined, to: undefined })
+  }
+  const shown = usePeriodText({ from, to })
   /** Another day keeps the time that was set for this end. */
   const onDay = (day: Date | undefined, moment: string | undefined) => {
     const time = timeOf(moment)
@@ -185,24 +199,25 @@ export function PeriodFilter({
         />
         <div className="space-y-2 border-t p-3">
           <div className="grid grid-cols-2 gap-3">
-            <TimeField
-              label={t('table.fromTime')}
-              moment={from}
-              onChange={(moment) => change({ from: moment })}
-            />
-            <TimeField label={t('table.toTime')} moment={to} onChange={(moment) => change({ to: moment })} />
+            <TimesCleared value={clearedAround + timesCleared}>
+              <TimeField
+                label={t('table.fromTime')}
+                moment={from}
+                onChange={(moment) => change({ from: moment })}
+              />
+              <TimeField
+                label={t('table.toTime')}
+                moment={to}
+                onChange={(moment) => change({ to: moment })}
+              />
+            </TimesCleared>
           </div>
           {/* As wide as the calendar above it, not as the text would like. */}
           <p className="w-0 min-w-full text-xs text-muted-foreground">
             {from || to ? t('table.wholeDayHint') : t('table.pickDayFirst')}
           </p>
           {shown && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full"
-              onClick={() => change({ from: undefined, to: undefined })}
-            >
+            <Button variant="ghost" size="sm" className="w-full" onClick={clear}>
               {t('table.clearPeriod')}
             </Button>
           )}

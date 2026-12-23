@@ -125,6 +125,8 @@ export const vi = {
     clearThese: 'Xóa các bộ lọc này',
     removeFilter: 'Bỏ lọc',
     clearPeriod: 'Bỏ khoảng ngày',
+    since: 'từ {{moment}}',
+    until: 'đến {{moment}}',
     fromTime: 'Từ giờ',
     toTime: 'Đến giờ',
     wholeDayHint: 'Để trống giờ thì tính trọn ngày.',

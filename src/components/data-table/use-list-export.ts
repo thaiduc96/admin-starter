@@ -33,7 +33,7 @@ export function useListExport<Search extends ListSearch>({
   isPending,
 }: ListExportOptions<Search>): ListExport {
   const { t } = useTranslation()
-  // The filters stay out: a row may have been ticked before they were set.
+  // The filters stay out: a ticked row may be hidden by filters that came later, e.g. with the back button.
   const exportRows = (ids: string[]) => start({ sort: search.sort } as Search, ids)
 
   return {

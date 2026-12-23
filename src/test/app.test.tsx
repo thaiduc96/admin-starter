@@ -473,7 +473,7 @@ describe('products', () => {
   it('asks for a period by the minute, and drops one that makes no sense', async () => {
     const asked = watchQueries('/products')
     openApp('/products?created_from=2026-12-01T08:30&created_to=2026-12-02T24:10')
-    expect(await screen.findByRole('button', { name: 'Ngày tạo: 01/12/2026 08:30' })).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Ngày tạo: từ 01/12/2026 08:30' })).toBeVisible()
     await waitFor(() => expect(asked).toContain('created_from=2026-12-01T08:30'))
   })
 

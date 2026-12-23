@@ -1,13 +1,13 @@
 import { cn } from 'cn'
 import { ListFilterIcon } from 'lucide-react'
-import { useId } from 'react'
+import { use, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useTypedFilter } from './use-typed-filter'
+import { TimesCleared, useTypedFilter } from './use-typed-filter'
 
 function FilterField({
   label,
@@ -52,7 +52,12 @@ export function MoreFilters<Key extends string>({
 }) {
   const { t } = useTranslation()
   const count = fields.filter(({ key }) => values[key]).length
-  const clear = () => onChange(Object.fromEntries(fields.map(({ key }) => [key, undefined])) as Values<Key>)
+  const clearedAround = use(TimesCleared)
+  const [timesCleared, setTimesCleared] = useState(0)
+  const clear = () => {
+    setTimesCleared(timesCleared + 1)
+    onChange(Object.fromEntries(fields.map(({ key }) => [key, undefined])) as Values<Key>)
+  }
 
   return (
     <Popover>
@@ -77,14 +82,16 @@ export function MoreFilters<Key extends string>({
         aria-label={t('table.moreFilters')}
         className="max-h-(--radix-popover-content-available-height) w-72 space-y-3 overflow-y-auto"
       >
-        {fields.map(({ key, label }) => (
-          <FilterField
-            key={key}
-            label={label}
-            value={values[key]}
-            onChange={(value) => onChange({ [key]: value } as Values<Key>)}
-          />
-        ))}
+        <TimesCleared value={clearedAround + timesCleared}>
+          {fields.map(({ key, label }) => (
+            <FilterField
+              key={key}
+              label={label}
+              value={values[key]}
+              onChange={(value) => onChange({ [key]: value } as Values<Key>)}
+            />
+          ))}
+        </TimesCleared>
         {count > 0 && (
           <Button variant="ghost" size="sm" className="w-full" onClick={clear}>
             {t('table.clearThese')}

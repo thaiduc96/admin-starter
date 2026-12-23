@@ -28,7 +28,7 @@ npx vitest run src/test/app.test.tsx -t "permissions"
 - Search params are plain (`?view=12`); only a value that starts with `[`, `{` or `"` is JSON. So an id arrives in the schema as a number: declare it, and any free text, with `optionalText` of `list-search.ts`.
 - `src/app/new-release.ts` reloads once when a page's file is gone after a deploy. A missing file must answer 404, never `index.html`.
 - A new filter goes into `search.ts` and into `NO_FILTERS` of its page; without the second, "clear filters" leaves it on.
-- An export of the page or of ticked rows sends the ids with `sort` only (`useListExport`): a row may have been ticked before the filters were set.
+- An export of the page or of ticked rows sends the ids with `sort` only (`useListExport`): a ticked row may be on another page, or hidden by filters that came later, e.g. with the back button.
 - After a delete, close the panel of that record and leave its own query out of the invalidation, then remove that query (`useRefresh` in `src/features/products/api.ts`). Otherwise the app asks for a record that is gone, or shows it again from the cache.
 - After a 404 or 409 `src/app/query-client.ts` reads everything on screen again, because the page showed something that is not true any more. A record under an open form stays as it was (`READ_FOR_FORM`).
 - A form with a file in it goes through `multipart(...)`; openapi-fetch would send JSON.

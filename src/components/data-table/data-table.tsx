@@ -10,7 +10,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react'
-import { Fragment, useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PageMeta } from '@/api/types'
 import { EmptyState } from '@/components/empty-state'
@@ -28,6 +28,7 @@ import { useFocusAfterRemoval } from '@/lib/use-focus-after-removal'
 import { hasFilters, nextSort, type ListSearch } from './list-search'
 import { TextFilter } from './filters'
 import { Pagination, useLastPageWhenBeyond } from './pagination'
+import { TimesCleared } from './use-typed-filter'
 
 export interface Column<Row> {
   id: string
@@ -255,8 +256,7 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
         <SelectionBar selection={selection} />
       ) : (
         <div className="flex min-h-13 flex-wrap items-center gap-2 border-b px-4 py-2">
-          {/* The key makes the fields anew: one that is being typed in has not told anybody yet. */}
-          <Fragment key={timesCleared}>
+          <TimesCleared value={timesCleared}>
             {searchPlaceholder && (
               <TextFilter
                 label={searchPlaceholder}
@@ -266,7 +266,7 @@ export function DataTable<Row extends { id: string }, Search extends ListSearch>
               />
             )}
             {filters}
-          </Fragment>
+          </TimesCleared>
           {isFiltered && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               <XIcon />
