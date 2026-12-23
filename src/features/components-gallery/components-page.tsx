@@ -6,9 +6,12 @@ import { toast } from 'sonner'
 import { useConfirm } from '@/components/confirm'
 import { CopyButton } from '@/components/copy-button'
 import { DataTable, type Column } from '@/components/data-table/data-table'
+import { ExportMenu } from '@/components/data-table/export-menu'
 import { CheckFilter, FilterChip, PeriodFilter, SelectFilter } from '@/components/data-table/filters'
 import type { ListSearch } from '@/components/data-table/list-search'
+import { MoreFilters } from '@/components/data-table/more-filters'
 import { RecordName } from '@/components/data-table/record-name'
+import { useListExport } from '@/components/data-table/use-list-export'
 import { EmptyState } from '@/components/empty-state'
 import { ExternalLink } from '@/components/external-link'
 import { ChoiceCards } from '@/components/form/choice-cards'
@@ -72,6 +75,7 @@ function ListExample() {
   const [period, setPeriod] = useState({})
   const [isOn, setIsOn] = useState(true)
   const [hasChip, setHasChip] = useState(true)
+  const [more, setMore] = useState<{ first?: string; second?: string }>({ first: 'Value' })
   const query = useQuery({
     queryKey: ['ui-kit'],
     queryFn: () => ({ data: ROWS, meta: { page: 1, per_page: 20, total: ROWS.length } }),
@@ -97,6 +101,14 @@ function ListExample() {
           />
           <PeriodFilter label="PeriodFilter" value={period} onChange={setPeriod} />
           <CheckFilter label="CheckFilter" isOn={isOn} onChange={setIsOn} />
+          <MoreFilters
+            fields={[
+              { key: 'first', label: 'First' },
+              { key: 'second', label: 'Second' },
+            ]}
+            values={more}
+            onChange={(patch) => setMore({ ...more, ...patch })}
+          />
           {hasChip && <FilterChip label="FilterChip" onRemove={() => setHasChip(false)} />}
         </>
       }
@@ -107,6 +119,17 @@ function ListExample() {
       )}
     />
   )
+}
+
+function ExportExample() {
+  const list = useListExport({
+    search: {},
+    rows: ROWS,
+    selected: new Set(),
+    isPending: false,
+    start: (_filters, ids) => toast(ids ? `ids: ${ids.join(', ')}` : 'Everything'),
+  })
+  return <ExportMenu list={list} />
 }
 
 function ImageExample() {
@@ -129,7 +152,9 @@ export function ComponentsPage() {
   const confirm = useConfirm()
   return (
     <>
-      <PageHeader title={t('nav.components')} description="src/components" />
+      <PageHeader title={t('nav.components')} description="src/components">
+        <ExportExample />
+      </PageHeader>
       <ListExample />
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Example title="Tokens">

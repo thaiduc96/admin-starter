@@ -212,11 +212,11 @@ public function update(SaveUserRequest $request, User $user): UserResource
 ## Những chỗ dễ sai
 
 - **Id là chuỗi.** Ép kiểu trong resource: `'id' => (string) $this->id`.
-- **Id quá lớn.** PostgreSQL báo lỗi khi số vượt kiểu cột, thành lỗi 500. Giới hạn số chữ số ở route và trong luật kiểm tra dữ liệu.
+- **Id quá lớn.** PostgreSQL báo lỗi khi số vượt kiểu cột, thành lỗi 500. Giới hạn số chữ số ở route và trong luật kiểm tra dữ liệu. Riêng bộ lọc `id` không trả lỗi: giá trị không phải số, hoặc quá dài, thì trả danh sách rỗng mà không hỏi cơ sở dữ liệu.
 - **Tìm kiếm.** Dùng `ilike` với PostgreSQL, `like` với SQLite và MySQL. Thoát các ký tự `%`, `_` và khai báo ký tự thoát: `ilike ? escape '!'`.
 - **Chữ tiếng Việt** có hai cách ghi (dựng sẵn và tổ hợp), cơ sở dữ liệu coi là khác nhau. Tìm theo cả hai: `Normalizer::FORM_C` và `Normalizer::FORM_D`.
 - **Tìm trong bảng liên quan.** `orWhereHas` với nhiều điều kiện `or` bên trong phải bọc thêm một lớp `where(fn ...)`, nếu không điều kiện nối bảng mất tác dụng và mọi dòng đều khớp.
-- **Ngày.** `created_from`, `created_to` là ngày ở Việt Nam, còn `created_at` thường lưu theo UTC: đổi sang đầu ngày và đầu ngày kế tiếp theo giờ Việt Nam rồi mới so sánh, không dùng `whereDate`.
+- **Ngày và giờ.** `created_from`, `created_to` là ngày hoặc phút ở Việt Nam, còn `created_at` thường lưu theo UTC: đổi sang đầu ngày và đầu ngày kế tiếp (có giờ thì đầu phút và đầu phút kế tiếp) theo giờ Việt Nam rồi mới so sánh, không dùng `whereDate`.
 - **Ký tự NUL và UTF-8 hỏng** làm PostgreSQL báo lỗi 500. Chặn bằng một middleware trả `422`.
 - **PHP chỉ đọc file từ `POST`.** Nếu gửi file cùng biểu mẫu (`multipart`), dùng `POST /products/{id}` để cập nhật, không dùng `PUT`.
 - **Giới hạn tải lên** nằm ở ba chỗ: `upload_max_filesize`, `post_max_size` và luật `max`. Đặt khớp nhau.

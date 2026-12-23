@@ -42,7 +42,10 @@ globalThis.ResizeObserver = class {
 
 if (!usesRealBackend) {
   beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
-  afterEach(() => server.resetHandlers())
+  afterEach(() => {
+    server.resetHandlers()
+    server.events.removeAllListeners()
+  })
   afterAll(() => server.close())
 }
 

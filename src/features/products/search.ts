@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   listSearchSchema,
   optionalFlag,
+  optionalText,
   panelSearchSchema,
   periodSearchSchema,
 } from '@/components/data-table/list-search'
@@ -14,6 +15,9 @@ export const productSearchSchema = listSearchSchema
     status: z.enum(PRODUCT_STATUSES).optional().catch(undefined),
     category: z.enum(PRODUCT_CATEGORIES).optional().catch(undefined),
     out_of_stock: optionalFlag,
+    sku: optionalText,
+    description: optionalText,
+    id: optionalText,
   })
 
 export type ProductSearch = z.infer<typeof productSearchSchema>

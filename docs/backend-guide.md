@@ -54,9 +54,12 @@ GET /products?page=2&per_page=20&sort=-created_at&q=quat&status=active
 - `sort` là tên trường, thêm `-` ở đầu để giảm dần. Chỉ cho sắp theo danh sách trường đã định, trường lạ thì bỏ qua. **Không ghép giá trị này thẳng vào SQL.**
 - Thêm `id` làm tiêu chí sắp xếp cuối để các dòng không nhảy trang khi trùng giá trị.
 - `q` nên tìm được cả khi gõ không dấu (`quat` ra `Quạt`). Với PostgreSQL, dùng extension `unaccent`.
-- `created_from` và `created_to` tính cả hai đầu, theo giờ Việt Nam. Giao diện cũng hiện mọi thời điểm theo giờ Việt Nam, dù máy người dùng đặt múi giờ khác.
+- `created_from` và `created_to` tính cả hai đầu, theo giờ Việt Nam. Mỗi đầu là một ngày (`2026-12-22`) hoặc một phút trong ngày (`2026-12-22T08:30`). `created_to` tính hết ngày đó, hoặc hết phút đó khi có giờ. Giao diện cũng hiện mọi thời điểm theo giờ Việt Nam, dù máy người dùng đặt múi giờ khác.
+- Bộ lọc chữ như `sku`, `description`, `email`, `ip` tìm một phần của chữ, theo cùng cách với `q`.
+- `id` giữ lại đúng một bản ghi. Id không tồn tại, hoặc không giống một id (`id=abc`), trả danh sách rỗng, không trả lỗi.
 - Bộ lọc bật/tắt như `out_of_stock` chỉ được gửi khi bật (`out_of_stock=true`).
 - `ids` (xóa nhiều, xuất các dòng đã chọn) nhận từ 1 đến 100 id. Danh sách rỗng trả `422`, không hiểu là "tất cả". Khi xóa nhiều hơn, giao diện tự chia thành nhiều lần gửi.
+- Trên địa chỉ, danh sách id viết thành `ids[]=3&ids[]=8`: PHP và Ruby chỉ đọc được cả danh sách khi tên có `[]`. Không có `ids[]` nghĩa là lấy theo bộ lọc. Nhiều hơn 100 id trả `422`.
 
 ## Lỗi
 
@@ -122,6 +125,9 @@ Mỗi bản ghi mà form sửa được (sản phẩm, người dùng, vai trò)
 - Nên dọn các file đã tải lên mà không bản ghi nào dùng.
 - Nhập và xuất trả `202` kèm một `Transfer` ở trạng thái `queued`, rồi chạy trong hàng đợi. Giao diện tự hỏi lại tiến độ.
 - Dòng lỗi khi nhập không làm hỏng các dòng khác: đếm vào `failed` và ghi lý do vào `errors` (tối đa 100 dòng).
+- Có hai cách xuất. `POST /products/export` chạy trong hàng đợi như trên, hợp với danh sách dài. `GET /users/export` và `GET /activity/export` trả file ngay, hợp với danh sách ngắn, hoặc với file ghi dần ra được như nhật ký (đừng nạp hết vào bộ nhớ). Khi làm màn hình mới, chọn một trong hai.
+- Cả hai cách đều nhận bộ lọc và `sort` của danh sách, hoặc `ids` của các dòng đã chọn. Có `ids` thì bỏ qua bộ lọc.
+- Khai báo `/users/export` trước `/users/{id}`, nếu không `export` bị hiểu là một id.
 - Khi xuất, ô bắt đầu bằng `=`, `+`, `-`, `@` phải được ghi dạng chữ, để Excel không chạy như công thức.
 - `/transfers/{id}/download` trả file với `Content-Disposition: attachment`. Tên file có dấu ghi trong `filename*=UTF-8''...`. Giao diện tải file bằng `fetch`, nên khi từ chối hãy trả lỗi JSON như mọi endpoint khác.
 

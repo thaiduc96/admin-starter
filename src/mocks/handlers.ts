@@ -1,6 +1,16 @@
 import { delay, http, HttpResponse, type DefaultBodyType, type StrictRequest } from 'msw'
 import { config } from '@/app/config'
-import type { ApiErrorBody, Permission, ProductInput, RoleInput, Transfer, UserInput } from '@/api/types'
+import type {
+  Activity,
+  ApiErrorBody,
+  Permission,
+  ProductInput,
+  RoleInput,
+  Transfer,
+  User,
+  UserInput,
+} from '@/api/types'
+import { toCsv } from '@/lib/csv'
 import {
   ALL_PERMISSIONS,
   currentUser,
@@ -26,7 +36,7 @@ const url = (path: string) => `${window.location.origin}${config.apiUrl}${path}`
 const IDS_AT_ONCE = 100
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const LATENCY_MS = import.meta.env.MODE === 'test' ? 0 : 250
-/** A period of the API is made of days in Vietnam. */
+/** A period of the API is made of days and minutes in Vietnam. */
 const VIETNAM_OFFSET = '+07:00'
 const TRANSFER_MS = import.meta.env.MODE === 'test' ? 20 : 2500
 
@@ -84,14 +94,20 @@ const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').repl
 const matches = (search: string | null, ...values: string[]) =>
   !search || values.some((value) => fold(value).includes(fold(search)))
 
+/** The first and the last moment of a day ("2026-12-22"), or of a minute of it ("2026-12-22T08:30"). */
+function endsOf(moment: string) {
+  const [day, minute] = moment.split('T')
+  return {
+    first: Date.parse(`${day}T${minute ?? '00:00'}:00.000${VIETNAM_OFFSET}`),
+    last: Date.parse(`${day}T${minute ?? '23:59'}:59.999${VIETNAM_OFFSET}`),
+  }
+}
+
 function inPeriod(iso: string, query: URLSearchParams) {
   const from = query.get('created_from')
   const to = query.get('created_to')
-  const time = new Date(iso).getTime()
-  return (
-    (!from || time >= new Date(`${from}T00:00:00${VIETNAM_OFFSET}`).getTime()) &&
-    (!to || time <= new Date(`${to}T23:59:59.999${VIETNAM_OFFSET}`).getTime())
-  )
+  const time = Date.parse(iso)
+  return (!from || time >= endsOf(from).first) && (!to || time <= endsOf(to).last)
 }
 
 function compare(a: unknown, b: unknown) {
@@ -99,15 +115,18 @@ function compare(a: unknown, b: unknown) {
   return String(a ?? '').localeCompare(String(b ?? ''), 'vi')
 }
 
-function pageOf<T extends object>(rows: T[], query: URLSearchParams, sortable: (keyof T & string)[]) {
+function sorted<T extends object>(rows: T[], query: URLSearchParams, sortable: (keyof T & string)[]) {
   const sort = query.get('sort') ?? '-created_at'
   const field = sortable.find((name) => name === sort.replace(/^-/, ''))
   const direction = sort.startsWith('-') ? -1 : 1
-  const sorted = field ? rows.toSorted((a, b) => direction * compare(a[field], b[field])) : rows
+  return field ? rows.toSorted((a, b) => direction * compare(a[field], b[field])) : rows
+}
+
+function pageOf<T extends object>(rows: T[], query: URLSearchParams, sortable: (keyof T & string)[]) {
   const page = Math.max(1, Number(query.get('page')) || 1)
   const per_page = Math.min(100, Math.max(1, Number(query.get('per_page')) || 20))
   return {
-    data: sorted.slice((page - 1) * per_page, page * per_page),
+    data: sorted(rows, query, sortable).slice((page - 1) * per_page, page * per_page),
     meta: { page, per_page, total: rows.length },
   }
 }
@@ -118,6 +137,21 @@ function paginate<T extends object>(rows: T[], query: URLSearchParams, sortable:
 
 const queryOf = (request: Request) => new URL(request.url).searchParams
 
+const csvFile = (name: string, rows: Parameters<typeof toCsv>[0]) =>
+  new HttpResponse(toCsv(rows), {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+    },
+  })
+
+/** The rows of an export that is its own answer: the ones named by `ids[]`, or else what the filters match. */
+function rowsToExport<T extends { id: string }>(all: T[], filtered: T[], query: URLSearchParams) {
+  const ids = query.getAll('ids[]')
+  if (ids.length > IDS_AT_ONCE) return undefined
+  return ids.length > 0 ? all.filter(({ id }) => ids.includes(id)) : filtered
+}
+
 function filterProducts(query: URLSearchParams) {
   return db.products.filter(
     (product) =>
@@ -125,9 +159,37 @@ function filterProducts(query: URLSearchParams) {
       (!query.get('status') || product.status === query.get('status')) &&
       (!query.get('category') || product.category === query.get('category')) &&
       (query.get('out_of_stock') !== 'true' || product.stock === 0) &&
+      matches(query.get('sku'), product.sku) &&
+      matches(query.get('description'), product.description ?? '') &&
+      (!query.get('id') || product.id === query.get('id')) &&
       inPeriod(product.created_at, query),
   )
 }
+
+const USER_ORDERS: (keyof User)[] = ['name', 'email', 'last_login_at', 'created_at']
+
+const filterUsers = (query: URLSearchParams) =>
+  db.users.filter(
+    (user) =>
+      matches(query.get('q'), user.name, user.email) &&
+      (!query.get('role_id') || user.role_ids.includes(query.get('role_id')!)) &&
+      (!query.get('status') || user.status === query.get('status')) &&
+      matches(query.get('email'), user.email) &&
+      (!query.get('id') || user.id === query.get('id')),
+  )
+
+const ACTIVITY_ORDERS: (keyof Activity)[] = ['created_at']
+
+const filterActivity = (query: URLSearchParams) =>
+  db.activity.filter(
+    (entry) =>
+      matches(query.get('q'), entry.subject_label, entry.user?.name ?? '') &&
+      (!query.get('action') || entry.action === query.get('action')) &&
+      (!query.get('user_id') || entry.user?.id === query.get('user_id')) &&
+      matches(query.get('ip'), entry.ip ?? '') &&
+      (!query.get('id') || entry.id === query.get('id')) &&
+      inPeriod(entry.created_at, query),
+  )
 
 function validateProduct(input: ProductInput, id?: string): Fields {
   const fields: Fields = {}
@@ -534,23 +596,17 @@ const transfers = [
     guarded(['transfers.view'], ({ params }) => {
       const transfer = db.transfers.find(({ id }) => id === params.id)
       if (!transfer) return failure('not_found')
-      const lines = db.products.map((product) =>
-        [
-          product.sku,
-          `"${product.name}"`,
-          product.category,
-          product.status,
-          product.price,
-          product.stock,
-        ].join(','),
-      )
-      // The byte order mark makes Excel read the file as UTF-8.
-      return new HttpResponse(`\uFEFFsku,name,category,status,price,stock\n${lines.join('\n')}`, {
-        headers: {
-          'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(transfer.file_name)}`,
-        },
-      })
+      return csvFile(transfer.file_name, [
+        ['sku', 'name', 'category', 'status', 'price', 'stock'],
+        ...db.products.map(({ sku, name, category, status, price, stock }) => [
+          sku,
+          name,
+          category,
+          status,
+          price,
+          stock,
+        ]),
+      ])
     }),
   ),
 ]
@@ -560,13 +616,30 @@ const administration = [
     url('/users'),
     guarded(['users.view'], ({ request }) => {
       const query = queryOf(request)
-      const rows = db.users.filter(
-        (user) =>
-          matches(query.get('q'), user.name, user.email) &&
-          (!query.get('role_id') || user.role_ids.includes(query.get('role_id')!)) &&
-          (!query.get('status') || user.status === query.get('status')),
-      )
-      return paginate(rows.map(toUser), query, ['name', 'email', 'last_login_at', 'created_at'])
+      return paginate(filterUsers(query).map(toUser), query, USER_ORDERS)
+    }),
+  ),
+  // Before `/users/:id`, which would take "export" for an id.
+  http.get(
+    url('/users/export'),
+    guarded(['users.view'], ({ request }) => {
+      const query = queryOf(request)
+      const rows = rowsToExport(db.users, filterUsers(query), query)
+      if (!rows) return invalid({ ids: ['Mỗi lần chọn tối đa 100 tài khoản.'] })
+      logActivity({ action: 'exported', subject_type: 'user', subject_label: 'nguoi-dung.csv' })
+      persist()
+      return csvFile('nguoi-dung.csv', [
+        ['id', 'name', 'email', 'status', 'roles', 'last_login_at', 'created_at'],
+        ...sorted(rows.map(toUser), query, USER_ORDERS).map((user) => [
+          user.id,
+          user.name,
+          user.email,
+          user.status,
+          user.roles.map(({ name }) => name).join(', '),
+          user.last_login_at ?? '',
+          user.created_at,
+        ]),
+      ])
     }),
   ),
   http.post(
@@ -680,14 +753,29 @@ const administration = [
     url('/activity'),
     guarded(['activity.view'], ({ request }) => {
       const query = queryOf(request)
-      const rows = db.activity.filter(
-        (entry) =>
-          matches(query.get('q'), entry.subject_label, entry.user?.name ?? '') &&
-          (!query.get('action') || entry.action === query.get('action')) &&
-          (!query.get('user_id') || entry.user?.id === query.get('user_id')) &&
-          inPeriod(entry.created_at, query),
-      )
-      return paginate(rows, query, ['created_at'])
+      return paginate(filterActivity(query), query, ACTIVITY_ORDERS)
+    }),
+  ),
+  http.get(
+    url('/activity/export'),
+    guarded(['activity.view'], ({ request }) => {
+      const query = queryOf(request)
+      const rows = rowsToExport(db.activity, filterActivity(query), query)
+      if (!rows) return invalid({ ids: ['Mỗi lần chọn tối đa 100 dòng.'] })
+      logActivity({ action: 'exported', subject_type: 'activity', subject_label: 'nhat-ky.csv' })
+      persist()
+      return csvFile('nhat-ky.csv', [
+        ['id', 'created_at', 'user', 'action', 'subject_type', 'subject_label', 'ip'],
+        ...sorted(rows, query, ACTIVITY_ORDERS).map((entry) => [
+          entry.id,
+          entry.created_at,
+          entry.user?.name ?? '',
+          entry.action,
+          entry.subject_type,
+          entry.subject_label,
+          entry.ip ?? '',
+        ]),
+      ])
     }),
   ),
   http.get(

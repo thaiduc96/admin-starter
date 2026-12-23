@@ -142,9 +142,13 @@
   /* shadcn/ui draws the same tick for "some of them" as for "all of them". */
   [data-slot='checkbox'][data-state='indeterminate'] [data-slot='checkbox-indicator'] {
     & svg {
-      display: none;
+      grid-area: 1 / 1;
+      /* Unseen, but still there: without its height the box would sit lower than an empty or a ticked one. */
+      visibility: hidden;
     }
     &::after {
+      grid-area: 1 / 1;
+      place-self: center;
       width: 0.5rem;
       /* A border, not a background: that would vanish in high contrast mode and in print. */
       border-top: 2px solid var(--primary-text);

@@ -27,10 +27,13 @@ npx vitest run src/test/app.test.tsx -t "permissions"
 - Two addresses: `config.basePath` is where the app is opened (`<meta name="base-path">`, which a backend may rewrite), `import.meta.env.BASE_URL` is where the built files are. Links and API calls use the first, files of `public/` the second.
 - Search params are plain (`?view=12`); only a value that starts with `[`, `{` or `"` is JSON. So an id arrives in the schema as a number: declare it, and any free text, with `optionalText` of `list-search.ts`.
 - `src/app/new-release.ts` reloads once when a page's file is gone after a deploy. A missing file must answer 404, never `index.html`.
+- A new filter goes into `search.ts` and into `NO_FILTERS` of its page; without the second, "clear filters" leaves it on.
+- An export of the page or of ticked rows sends the ids with `sort` only (`useListExport`): a row may have been ticked before the filters were set.
 - After a delete, close the panel of that record and leave its own query out of the invalidation, then remove that query (`useRefresh` in `src/features/products/api.ts`). Otherwise the app asks for a record that is gone, or shows it again from the cache.
 - A form with a file in it goes through `multipart(...)`; openapi-fetch would send JSON.
 - Dates and times are shown in Vietnam time (`src/lib/format.ts`), like the days the API filters by.
 - Every form calls `useUnsavedChangesGuard` and leaves with `leave(...)` after a save. It tells the open form by the path, `?form=` and `?tab=`.
+- `useStartOver` is behind "Reset" and "Save and add another": it resets the form in place, so everything a form holds, files included, has to be in react-hook-form and not in `useState`.
 - A mutation behind a form sets `meta: { showsFieldErrors: true }`; without it a refusal (422 or 409) also shows as a toast. The form shows `errors.root` itself, with `FormError`; `FormSheet` and `FormPage` take it as `error`.
 - When the session ends, the page stays and `SessionDialog` lies over it, so nothing typed is lost. `src/app/session.ts` holds the rules: a 401 only makes the app ask `/auth/me`, and the answer marks the account as `hasEnded`; the same account goes on where it was; another one empties the query cache and starts at `/`. The layout asks `/auth/me` again on every return to the window. Never set `ME_KEY` to null, close or navigate because of a 401.
 - The record of an edit form is read with `READ_FOR_FORM`, never taken from a list, and its `version` goes back with the save. Reading it again under an open form would switch that check off.

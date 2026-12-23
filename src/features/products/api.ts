@@ -100,7 +100,7 @@ type ProductExport = ProductListSearch & { ids?: string[] }
 export function useExportProducts() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ page: _page, per_page: _perPage, sort: _sort, ...body }: ProductExport) =>
+    mutationFn: ({ page: _page, per_page: _perPage, ...body }: ProductExport) =>
       unwrap(api.POST('/products/export', { body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: TRANSFERS_KEY }),
   })

@@ -25,12 +25,12 @@ The interface starts in Vietnamese. To switch to English, use the user menu or t
 ## What's included
 
 - **Accounts:** password and Microsoft sign-in, password change, profile with avatar
-- **Administration:** users, roles with a permission table, and an activity log
+- **Administration:** users, roles with a permission table, and an activity log. Users and the log can be saved as a file
 - **Dashboard:** key figures and charts
-- **Sample list screen (products):** search, filters, sorting, paging, selection across pages, details in a side panel that has its own address, image upload, and Excel import and export that run in the background
+- **Sample list screen (products):** search, filters by value, text, day or minute, sorting, paging, selection across pages, details in a side panel that has its own address, image upload, Excel import, and export of everything that matches, one page or the selected rows. Imports and exports run in the background
 - **Sample report:** grouping, date range, chart, table with totals, CSV export and printing
 - **Notifications:** unread filter, mark one or all as read
-- **Two form styles:** a side drawer (products, roles) and a full page (users)
+- **Two form styles:** a side drawer (products, roles) and a full page (users), both with "Reset" and "Save and add another"
 - **Navigation:** quick search with ⌘K or Ctrl K, and error pages
 - **Appearance:** light and dark themes, Vietnamese and English, layouts for phones and tablets, and a main colour that each user can choose and that is saved to their account
 

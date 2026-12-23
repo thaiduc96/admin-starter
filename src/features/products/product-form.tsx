@@ -11,6 +11,7 @@ import { FormSheet } from '@/components/form/form-sheet'
 import { ImageField } from '@/components/form/image-field'
 import { imageSchema, UNCHANGED_IMAGE } from '@/components/form/image-value'
 import { showServerErrors } from '@/components/form/server-errors'
+import { useStartOver } from '@/components/form/start-over'
 import { useUnsavedChangesGuard } from '@/components/form/unsaved-changes'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -79,27 +80,31 @@ export function ProductForm({ product, onClose }: { product?: Product; onClose: 
   })
   const { errors, isDirty } = form.formState
   const guard = useUnsavedChangesGuard({ isDirty, isSaving: save.isPending })
+  const restart = useStartOver(form)
 
-  const submit = form.handleSubmit((values) =>
-    save.mutate(toChange(values), {
-      onSuccess: () => {
-        toast.success(product ? t('products.updated') : t('products.created'))
-        guard.leave(onClose)
-      },
-      onError: (error) =>
-        // `file` is what the upload calls the picture, `image_id` what the product calls it.
-        showServerErrors(error, form.setError, FIELDS, { file: 'image', image_id: 'image' }),
-    }),
-  )
+  const submit = (onSaved: () => void) =>
+    form.handleSubmit((values) =>
+      save.mutate(toChange(values), {
+        onSuccess: () => {
+          toast.success(product ? t('products.updated') : t('products.created'))
+          onSaved()
+        },
+        onError: (error) =>
+          // `file` is what the upload calls the picture, `image_id` what the product calls it.
+          showServerErrors(error, form.setError, FIELDS, { file: 'image', image_id: 'image' }),
+      }),
+    )
 
   return (
     <FormSheet
       title={product ? t('products.edit') : t('products.create')}
       description={product && `${product.sku} · ${product.name}`}
       guard={guard}
+      restart={restart}
       isSubmitting={save.isPending}
       error={errors.root?.message}
-      onSubmit={(event) => void submit(event)}
+      onSubmit={(event) => void submit(() => guard.leave(onClose))(event)}
+      onSaveAndAdd={product ? undefined : () => void submit(restart.startOver)()}
       onClose={onClose}
     >
       <Field label={t('products.name')} required error={errors.name?.message}>

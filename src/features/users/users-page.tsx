@@ -8,9 +8,13 @@ import type { User } from '@/api/types'
 import { Can, useCan, useMe } from '@/app/auth'
 import { useConfirm } from '@/components/confirm'
 import { DataTable, type Column } from '@/components/data-table/data-table'
+import { ExportMenu, ExportSelectedButton } from '@/components/data-table/export-menu'
 import { SelectFilter } from '@/components/data-table/filters'
 import { useListSearchUpdate } from '@/components/data-table/list-search'
+import { MoreFilters } from '@/components/data-table/more-filters'
 import { RowMenu } from '@/components/data-table/row-menu'
+import { useSelection } from '@/components/data-table/selection'
+import { useListExport } from '@/components/data-table/use-list-export'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge } from '@/components/status-badge'
 import { Badge } from '@/components/ui/badge'
@@ -19,10 +23,12 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { UserAvatar } from '@/components/user-avatar'
 import { useRoles } from '@/features/roles/api'
 import { formatDate, formatDateTime } from '@/lib/format'
-import { useDeleteUser, useUsers } from './api'
+import { useDownload } from '@/lib/use-download'
+import { requestUserSheet, useDeleteUser, useUsers } from './api'
 import { USER_STATUSES, type UserSearch } from './search'
 
 const route = getRouteApi('/app/users')
+const NO_FILTERS = { q: undefined, role_id: undefined, status: undefined, email: undefined, id: undefined }
 
 const userColumns = (t: TFunction, myId: string): Column<User>[] => [
   {
@@ -87,6 +93,7 @@ const userColumns = (t: TFunction, myId: string): Column<User>[] => [
     hidden: true,
     cell: ({ created_at }) => formatDate(created_at),
   },
+  { id: 'id', header: t('common.id'), hidden: true, cell: ({ id }) => id },
 ]
 
 export function UsersPage() {
@@ -98,6 +105,16 @@ export function UsersPage() {
   const query = useUsers(search)
   const { data: roles = [] } = useRoles()
   const remove = useDeleteUser()
+  const download = useDownload()
+  const { ids: selected, setIds: setSelected, forget } = useSelection()
+  const list = useListExport({
+    search,
+    rows: query.data?.data,
+    selected,
+    isPending: download.isPending,
+    start: (filters, ids) =>
+      download.mutate({ request: () => requestUserSheet(filters, ids), fallbackName: 'users.csv' }),
+  })
   const canManage = useCan('users.manage')
   const canSeeActivity = useCan('activity.view')
   const columns = useMemo(() => userColumns(t, me.id), [t, me.id])
@@ -109,12 +126,18 @@ export function UsersPage() {
       confirmLabel: t('common.delete'),
     }
     if (await confirm(question))
-      remove.mutate(user.id, { onSuccess: () => toast.success(t('users.deleted')) })
+      remove.mutate(user.id, {
+        onSuccess: () => {
+          forget([user.id])
+          toast.success(t('users.deleted'))
+        },
+      })
   }
 
   return (
     <>
       <PageHeader title={t('users.title')} description={t('users.subtitle')}>
+        <ExportMenu list={list} />
         <Can permission="users.manage">
           <Button asChild>
             <Link to="/users/new">
@@ -130,7 +153,7 @@ export function UsersPage() {
         query={query}
         search={search}
         onSearchChange={update}
-        onClearFilters={() => update({ q: undefined, role_id: undefined, status: undefined })}
+        onClearFilters={() => update(NO_FILTERS)}
         searchPlaceholder={t('users.searchHint')}
         filters={
           <>
@@ -146,8 +169,17 @@ export function UsersPage() {
               onChange={(status) => update({ status })}
               options={USER_STATUSES.map((value) => ({ value, label: t(`users.statuses.${value}`) }))}
             />
+            <MoreFilters
+              fields={[
+                { key: 'email', label: t('users.email') },
+                { key: 'id', label: t('common.id') },
+              ]}
+              values={search}
+              onChange={update}
+            />
           </>
         }
+        selection={{ ids: selected, onChange: setSelected, actions: <ExportSelectedButton list={list} /> }}
         rowActions={
           canManage || canSeeActivity
             ? (user) => (
