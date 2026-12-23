@@ -23,6 +23,8 @@ export function useReturnFocus() {
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault()
       if (opener.current instanceof HTMLElement && opener.current.isConnected) return opener.current.focus()
+      // The drawer under a question may have closed first, and has given the focus back already.
+      if (document.activeElement !== document.body) return
       // What had the focus may be gone, e.g. with a question or a deleted row. Then the dialog that is still
       // open is the nearest, or else the list.
       const openDialogs = document.querySelectorAll<HTMLElement>('[role=dialog][data-state=open]')
